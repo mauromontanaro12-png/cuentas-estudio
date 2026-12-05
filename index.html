@@ -202,7 +202,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 
 <section class="view" id="v-done"><div class="done">
 <div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-<h2>¡Listo!</h2><p id="doneTxt"></p>
+<h2>¡Listo!</h2><p id="doneTxt"></p><p id="doneBal" style="font-weight:700;color:var(--ink)"></p>
 <button id="doneBtn">Volver al inicio</button>
 </div></section>
 
@@ -299,7 +299,7 @@ function setModo(m){
  for(const id of ["modeSw","modeSw2"]){$(id).hidden=!hasP();$(id).querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b.dataset.m===modo))}
  $("outSub").textContent=p?"Pagué algo mío o de casa":"Pagué algo del trabajo";
  $("inSub").textContent=p?"Me entró plata personal":"Me pagó un cliente";
- $("goTr").hidden=!p;$("chips").hidden=!p;
+ $("goTr").hidden=!p;$("chips").hidden=!hasP();
 }
 ["modeSw","modeSw2"].forEach(id=>$(id).onclick=e=>{const b=e.target.closest("button");if(!b)return;setModo(b.dataset.m);
  if($("v-sum").classList.contains("on"))renderSum();else home()});
@@ -396,6 +396,7 @@ $("save").onclick=async()=>{
  if(c)store.set("ej_lastacc_"+draft.ambito,c.id);
  queue(r);
  $("doneTxt").textContent=(r.tipo==="gasto"?"Gasto de ":"Cobro de ")+money(n,r.moneda)+(r.tipo==="gasto"||r.ambito==="personal"?" · "+r.categoria:"")+(c?" · "+c.nombre:" ("+r.medio.toLowerCase()+")");
+ $("doneBal").textContent=c?"Ahora tenés en "+c.nombre+": "+money(saldos[c.id]||0,c.moneda):"";
  show("v-done",false);await flush();
 };
 $("doneBtn").onclick=home;
@@ -415,7 +416,7 @@ for(const id of ["trOut","trIn"])$(id).addEventListener("input",()=>{const d=dig
 $("trSave").onclick=async()=>{
  const f=cta(draft.from),t=cta(draft.to),o=+digits($("trOut").value),i=+digits($("trIn").value)||null;
  const r={id:uuid(),user_id:uid,ambito:"personal",tipo:"transferencia",categoria:"Transferencia",monto:o,moneda:f.moneda,medio:null,cuenta_id:f.id,cuenta_destino_id:t.id,monto_destino:f.moneda!==t.moneda?i:null,nota:$("trNote").value.trim()||null,fecha:$("trDate").value||today(),creado:new Date().toISOString()};
- queue(r);$("doneTxt").textContent=f.nombre+" → "+t.nombre+": "+money(o,f.moneda)+(r.monto_destino?" = "+money(i,t.moneda):"");
+ queue(r);$("doneBal").textContent=f.nombre+": "+money(saldos[f.id]||0,f.moneda)+" · "+t.nombre+": "+money(saldos[t.id]||0,t.moneda);$("doneTxt").textContent=f.nombre+" → "+t.nombre+": "+money(o,f.moneda)+(r.monto_destino?" = "+money(i,t.moneda):"");
  show("v-done",false);await flush();
 };
 
