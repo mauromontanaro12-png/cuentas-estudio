@@ -469,7 +469,7 @@ async function renderSum(){
  {const t=new Date(R0.y,R0.m,1).toLocaleDateString("es-AR",{month:"long",year:"numeric"});$("monTitle").textContent=t[0].toUpperCase()+t.slice(1)}
  const draw=list=>{lastMonth=withPending(list,r=>r.fecha.startsWith(R0.pre));remember(lastMonth);modo==="personal"?drawPersonal(lastMonth,R0):drawEstudio(lastMonth,R0)};
  draw(store.get("ej_m_"+R0.pre,[]));draw(await fetchMonth(R0));
- if(modo==="personal"&&await fetchHist(R0))draw(store.get("ej_m_"+R0.pre,[]));
+ if(await fetchHist(R0))draw(store.get("ej_m_"+R0.pre,[]));
 }
 function estudioCalc(R,cur){
  const people=[...new Set([...Object.values(socios),...R.map(r=>nombre(r.user_id))])].sort();const A=people[0],B=people[1]||"—";
@@ -480,7 +480,9 @@ function estudioCalc(R,cur){
 }
 function drawEstudio(R,R0){
  const E=R.filter(r=>r.ambito==="estudio");
- if(!E.length){$("sumBody").innerHTML='<div class="empty" style="margin-bottom:14px">No hay movimientos del estudio en este mes.</div>';return}
+ const NE="Todo lo que cobraron y gastaron los dos para el estudio. Abajo, cómo cerró cada uno de los últimos 6 meses.";
+ const flows=flowCard("ARS",E,histE,"Flujo del estudio","Ganancia",NE)+flowCard("USD",E,histE,"Flujo del estudio","Ganancia",NE);
+ if(!E.length){$("sumBody").innerHTML='<div class="empty" style="margin-bottom:14px">No hay movimientos del estudio en este mes.</div>'+flows;return}
  let html="";
  for(const cur of ["ARS","USD"]){
   const k=estudioCalc(R,cur),{A,B,C,t,tot,half}=k;if(!C.length)continue;
@@ -498,6 +500,7 @@ function drawEstudio(R,R0){
   html+=`<p style="color:var(--mut);font-size:14px;margin:10px 0 0">Cobros en efectivo: ${esc(money(ef,cur))} · por transferencia: ${esc(money(tr,cur))}</p></div>`;
   html+=bars(C.filter(r=>r.tipo==="gasto"),cur);
  }
+ html+=flows;
  html+=`<div class="card"><h3>Todos los movimientos del estudio</h3>${sortRows(E).map(r=>rowHTML(r,true)).join("")}</div>`;
  $("sumBody").innerHTML=html;
 }
@@ -505,28 +508,33 @@ function bars(G,cur){const by={};G.forEach(r=>by[r.categoria]=(by[r.categoria]||
  const list=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=list.length?list[0][1]:1;
  return list.length?`<div class="card"><h3>Gastos por categoría (${cur==="USD"?"US$":"$"})</h3>${list.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${(v/mx*100).toFixed(1)}%"></i><b>${esc(money(v,cur))}</b></div>`).join("")}</div>`:""}
 const sortRows=L=>L.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.creado.localeCompare(a.creado));
-let hist=store.get("ej_hist",[]),histKey="";
+let hist=store.get("ej_hist",[]),histE=store.get("ej_histE",[]),histKey="",histKeyE="";
 async function fetchHist(R0){
- const from=monthRange(monthOff-5).from;if(histKey===from+R0.to)return false;
- try{const {data,error}=await sb.from("movimientos").select("fecha,tipo,monto,moneda,ambito,cuenta_id").eq("user_id",uid).not("cuenta_id","is",null).neq("tipo","transferencia").gte("fecha",from).lt("fecha",R0.to).limit(1000);
-  if(!error){hist=data;histKey=from+R0.to;store.set("ej_hist",hist);return true}}catch(e){}
+ const from=monthRange(monthOff-5).from,k=from+R0.to;
+ if(modo==="personal"){if(histKey===k)return false;
+  try{const {data,error}=await sb.from("movimientos").select("fecha,tipo,monto,moneda,ambito,cuenta_id").eq("user_id",uid).not("cuenta_id","is",null).neq("tipo","transferencia").gte("fecha",from).lt("fecha",R0.to).limit(1000);
+   if(!error){hist=data;histKey=k;store.set("ej_hist",hist);return true}}catch(e){}}
+ else{if(histKeyE===k)return false;
+  try{const {data,error}=await sb.from("movimientos").select("fecha,tipo,monto,moneda").eq("ambito","estudio").gte("fecha",from).lt("fecha",R0.to).limit(1000);
+   if(!error){histE=data;histKeyE=k;store.set("ej_histE",histE);return true}}catch(e){}}
  return false;
 }
-function flujo(L,cur){const C=L.filter(r=>r.cuenta_id&&r.tipo!=="transferencia"&&r.moneda===cur);
+function flujo(L,cur){const C=L.filter(r=>r.tipo!=="transferencia"&&r.moneda===cur);
  const inn=C.filter(r=>r.tipo==="cobro").reduce((a,r)=>a+ +r.monto,0),out=C.filter(r=>r.tipo==="gasto").reduce((a,r)=>a+ +r.monto,0);return {inn,out,net:inn-out,n:C.length}}
-function flowCard(R,cur){
- const mine=R.filter(r=>r.user_id===uid),f=flujo(mine,cur);
- const months=[];for(let i=5;i>=0;i--){const m=monthRange(monthOff-i);const L=i===0?mine:hist.filter(r=>r.fecha.startsWith(m.pre));months.push({lbl:new Date(m.y,m.m,1).toLocaleDateString("es-AR",{month:"short"}).replace(".",""),...flujo(L,cur)})}
+function flowCard(cur,now,past,title,netLbl,note){
+ const f=flujo(now,cur);
+ const months=[];for(let i=5;i>=0;i--){const m=monthRange(monthOff-i);const L=i===0?now:past.filter(r=>r.fecha.startsWith(m.pre));months.push({lbl:new Date(m.y,m.m,1).toLocaleDateString("es-AR",{month:"short"}).replace(".",""),...flujo(L,cur)})}
  if(!f.n&&!months.some(m=>m.n))return "";
  const mx=Math.max(1,...months.map(m=>Math.abs(m.net)));
- return `<div class="card"><h3>Flujo del mes en ${cur==="USD"?"dólares":"pesos"}</h3>
- <div class="flow"><div><small>Entró</small><b class="pos">${esc(money(f.inn,cur))}</b></div><div><small>Salió</small><b class="neg">${esc(money(f.out,cur))}</b></div><div><small>Flujo</small><b class="${f.net<0?"neg":"pos"}">${f.net>0?"+ ":""}${esc(money(f.net,cur))}</b></div></div>
- <p class="fnote">Toda la plata que pasó por tus cuentas este mes, incluidos los cobros y gastos del estudio. No cuenta los pases entre cuentas.</p>
+ return `<div class="card"><h3>${esc(title)} en ${cur==="USD"?"dólares":"pesos"}</h3>
+ <div class="flow"><div><small>Entró</small><b class="pos">${esc(money(f.inn,cur))}</b></div><div><small>Salió</small><b class="neg">${esc(money(f.out,cur))}</b></div><div><small>${esc(netLbl)}</small><b class="${f.net<0?"neg":"pos"}">${f.net>0?"+ ":""}${esc(money(f.net,cur))}</b></div></div>
+ <p class="fnote">${esc(note)}</p>
  <div class="hist">${months.map(m=>`<div class="hm"><span>${esc(m.lbl)}</span><div class="ht"><i class="${m.net<0?"hn":"hp"}" style="width:${(Math.abs(m.net)/mx*50).toFixed(1)}%"></i></div><b class="${m.net<0?"neg":"pos"}">${m.n?esc(money(m.net,cur)):"—"}</b></div>`).join("")}</div></div>`;
 }
 function drawPersonal(R,R0){
  let html=`<div class="card"><h3>Saldo de tus cuentas hoy</h3>${cuentas.map(c=>`<div class="saldo"><span>${esc(c.nombre)}</span><b>${esc(money(saldos[c.id]||0,c.moneda))}</b><button data-fix="${esc(c.id)}">corregir</button></div>`).join("")}</div>`;
- html+=flowCard(R,"ARS")+flowCard(R,"USD");
+ const mine=R.filter(r=>r.user_id===uid&&r.cuenta_id),NP="Toda la plata que pasó por tus cuentas este mes, incluidos los cobros y gastos del estudio. No cuenta los pases entre cuentas.";
+ html+=flowCard("ARS",mine,hist,"Flujo del mes","Flujo",NP)+flowCard("USD",mine,hist,"Flujo del mes","Flujo",NP);
  const P=R.filter(r=>r.user_id===uid&&r.ambito!=="estudio");
  for(const cur of ["ARS","USD"]){
   const k=estudioCalc(R,cur),share=k.C.length?k.half:0;
