@@ -133,7 +133,13 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 .dlg .opts button{text-align:left;padding:10px 14px}
 .dlg input{width:100%;font:600 24px "Space Grotesk",system-ui;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);text-align:right;margin-bottom:12px}
 .saldo{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.saldo:last-child{border-bottom:0}.saldo b{white-space:nowrap}.saldo button{color:var(--acc);font-size:14px;text-decoration:underline;min-height:36px}
+.saldo:last-child{border-bottom:0}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.flow small{display:block;color:var(--mut);font-size:13px}.flow b{font-size:17px;white-space:nowrap}
+.fnote{color:var(--mut);font-size:13px;margin:8px 0 12px}
+.hm{display:grid;grid-template-columns:2.6em 1fr 7.5em;gap:8px;align-items:center;font-size:14px;margin:5px 0}.hm b{text-align:right;white-space:nowrap;font-weight:600}
+.ht{position:relative;height:12px;background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
+.ht i{position:absolute;top:0;bottom:0;border-radius:4px}.ht .hp{left:50%;background:var(--in)}.ht .hn{right:50%;background:var(--out)}
+@media(max-width:380px){.flow b{font-size:15px}.hm{grid-template-columns:2.6em 1fr 6.5em}}.saldo b{white-space:nowrap}.saldo button{color:var(--acc);font-size:14px;text-decoration:underline;min-height:36px}
 </style>
 </head>
 <body>
@@ -463,6 +469,7 @@ async function renderSum(){
  {const t=new Date(R0.y,R0.m,1).toLocaleDateString("es-AR",{month:"long",year:"numeric"});$("monTitle").textContent=t[0].toUpperCase()+t.slice(1)}
  const draw=list=>{lastMonth=withPending(list,r=>r.fecha.startsWith(R0.pre));remember(lastMonth);modo==="personal"?drawPersonal(lastMonth,R0):drawEstudio(lastMonth,R0)};
  draw(store.get("ej_m_"+R0.pre,[]));draw(await fetchMonth(R0));
+ if(modo==="personal"&&await fetchHist(R0))draw(store.get("ej_m_"+R0.pre,[]));
 }
 function estudioCalc(R,cur){
  const people=[...new Set([...Object.values(socios),...R.map(r=>nombre(r.user_id))])].sort();const A=people[0],B=people[1]||"—";
@@ -498,15 +505,35 @@ function bars(G,cur){const by={};G.forEach(r=>by[r.categoria]=(by[r.categoria]||
  const list=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=list.length?list[0][1]:1;
  return list.length?`<div class="card"><h3>Gastos por categoría (${cur==="USD"?"US$":"$"})</h3>${list.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${(v/mx*100).toFixed(1)}%"></i><b>${esc(money(v,cur))}</b></div>`).join("")}</div>`:""}
 const sortRows=L=>L.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.creado.localeCompare(a.creado));
+let hist=store.get("ej_hist",[]),histKey="";
+async function fetchHist(R0){
+ const from=monthRange(monthOff-5).from;if(histKey===from+R0.to)return false;
+ try{const {data,error}=await sb.from("movimientos").select("fecha,tipo,monto,moneda,ambito,cuenta_id").eq("user_id",uid).not("cuenta_id","is",null).neq("tipo","transferencia").gte("fecha",from).lt("fecha",R0.to).limit(1000);
+  if(!error){hist=data;histKey=from+R0.to;store.set("ej_hist",hist);return true}}catch(e){}
+ return false;
+}
+function flujo(L,cur){const C=L.filter(r=>r.cuenta_id&&r.tipo!=="transferencia"&&r.moneda===cur);
+ const inn=C.filter(r=>r.tipo==="cobro").reduce((a,r)=>a+ +r.monto,0),out=C.filter(r=>r.tipo==="gasto").reduce((a,r)=>a+ +r.monto,0);return {inn,out,net:inn-out,n:C.length}}
+function flowCard(R,cur){
+ const mine=R.filter(r=>r.user_id===uid),f=flujo(mine,cur);
+ const months=[];for(let i=5;i>=0;i--){const m=monthRange(monthOff-i);const L=i===0?mine:hist.filter(r=>r.fecha.startsWith(m.pre));months.push({lbl:new Date(m.y,m.m,1).toLocaleDateString("es-AR",{month:"short"}).replace(".",""),...flujo(L,cur)})}
+ if(!f.n&&!months.some(m=>m.n))return "";
+ const mx=Math.max(1,...months.map(m=>Math.abs(m.net)));
+ return `<div class="card"><h3>Flujo del mes en ${cur==="USD"?"dólares":"pesos"}</h3>
+ <div class="flow"><div><small>Entró</small><b class="pos">${esc(money(f.inn,cur))}</b></div><div><small>Salió</small><b class="neg">${esc(money(f.out,cur))}</b></div><div><small>Flujo</small><b class="${f.net<0?"neg":"pos"}">${f.net>0?"+ ":""}${esc(money(f.net,cur))}</b></div></div>
+ <p class="fnote">Toda la plata que pasó por tus cuentas este mes, incluidos los cobros y gastos del estudio. No cuenta los pases entre cuentas.</p>
+ <div class="hist">${months.map(m=>`<div class="hm"><span>${esc(m.lbl)}</span><div class="ht"><i class="${m.net<0?"hn":"hp"}" style="width:${(Math.abs(m.net)/mx*50).toFixed(1)}%"></i></div><b class="${m.net<0?"neg":"pos"}">${m.n?esc(money(m.net,cur)):"—"}</b></div>`).join("")}</div></div>`;
+}
 function drawPersonal(R,R0){
  let html=`<div class="card"><h3>Saldo de tus cuentas hoy</h3>${cuentas.map(c=>`<div class="saldo"><span>${esc(c.nombre)}</span><b>${esc(money(saldos[c.id]||0,c.moneda))}</b><button data-fix="${esc(c.id)}">corregir</button></div>`).join("")}</div>`;
+ html+=flowCard(R,"ARS")+flowCard(R,"USD");
  const P=R.filter(r=>r.user_id===uid&&r.ambito!=="estudio");
  for(const cur of ["ARS","USD"]){
   const k=estudioCalc(R,cur),share=k.C.length?k.half:0;
   const C=P.filter(r=>r.ambito==="personal"&&r.moneda===cur&&r.tipo!=="transferencia");
   const inn=C.filter(r=>r.tipo==="cobro").reduce((a,r)=>a+ +r.monto,0),out=C.filter(r=>r.tipo==="gasto").reduce((a,r)=>a+ +r.monto,0);
   if(!C.length&&!share)continue;const res=share+inn-out;
-  html+=`<div class="settle" style="background:var(--acc);color:#fff"><h3>Te quedó este mes en ${cur==="USD"?"dólares":"pesos"}</h3><div class="big">${esc(money(res,cur))}</div>
+  html+=`<div class="settle" style="background:var(--acc);color:#fff"><h3>Lo que ganaste de verdad este mes en ${cur==="USD"?"dólares":"pesos"}</h3><div class="big">${esc(money(res,cur))}</div>
   <p>Tu mitad del estudio: ${esc(money(share,cur))}<br>Otros ingresos: ${esc(money(inn,cur))}<br>Gastos personales: ${esc(money(out,cur))}</p></div>`;
   html+=bars(C.filter(r=>r.tipo==="gasto"),cur);
  }
