@@ -707,7 +707,7 @@ function editPago(id){
  $("peD1").value=ped.dia_desde||"";$("peD2").value=ped.dia_hasta||"";$("peCada").value=String(ped.cada_meses);
  {const [py,pm]=ped.proximo.split("-").map(Number),y0=new Date().getFullYear();
   $("peMes").innerHTML=Array.from({length:12},(_,i)=>{const n=new Date(2000,i,1).toLocaleDateString("es-AR",{month:"long"});return `<option value="${pad2(i+1)}"${i+1===pm?" selected":""}>${n[0].toUpperCase()+n.slice(1)}</option>`}).join("");
-  $("peAnio").innerHTML=[y0-1,y0,y0+1,y0+2].map(y=>`<option${y===py?" selected":""}>${y}</option>`).join("")}setSeg("peModo",ped.modo);fillSale();
+  $("peAnio").innerHTML=Array.from({length:32},(_,i)=>y0-1+i).map(y=>`<option${y===py?" selected":""}>${y}</option>`).join("")}setSeg("peModo",ped.modo);fillSale();
  $("peMonto").value=ped.monto?Math.round(+ped.monto).toLocaleString("es-AR"):"";$("peDel").hidden=!p;$("peErr").textContent="";
  show("v-pedit");
 }
