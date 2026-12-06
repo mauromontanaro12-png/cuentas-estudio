@@ -262,7 +262,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <button class="back" data-back>‹ Volver</button>
 <h2 id="peTitle">Nuevo pago</h2>
 <label for="peNombre">Nombre</label><input id="peNombre" autocomplete="off" placeholder="Ej: Seguro del auto">
-<label>Es del</label><div class="seg" id="peAmb"><button data-v="estudio">Estudio</button><button data-v="personal">Personal</button></div>
+<label id="peAmbL">Es del</label><div class="seg" id="peAmb"><button data-v="estudio">Estudio</button><button data-v="personal">Personal</button></div>
 <label for="peCat">Categoría (para cuando lo anotes como gasto)</label><select id="peCat"></select>
 <label>Días de vencimiento</label><div class="two2"><input id="peD1" type="number" inputmode="numeric" min="1" max="31" placeholder="Desde el día"><input id="peD2" type="number" inputmode="numeric" min="1" max="31" placeholder="Hasta el día"></div>
 <label for="peCada">Se repite</label><select id="peCada"><option value="1">Todos los meses</option><option value="2">Cada 2 meses</option><option value="3">Cada 3 meses</option><option value="4">Cada 4 meses</option><option value="6">Cada 6 meses</option><option value="12">Una vez por año</option></select>
@@ -438,7 +438,7 @@ async function start(session){
   if(ok){$("lErr").textContent="Este usuario todavía no está habilitado en el estudio.";await sb.auth.signOut()}
   else $("lErr").textContent="No hay conexión. Probá de nuevo cuando tengas señal.";
   show("v-login",false);return}
- await loadCuentas();await loadCats();setModo(modo);$("nPag").hidden=false;$("nav").classList.add("three");$("pagCfg").hidden=!hasP();
+ await loadCuentas();await loadCats();setModo(modo);$("nPag").hidden=false;$("nav").classList.add("three");$("pagCfg").hidden=false;
  $("who").textContent=me;home();flush();loadSaldos();loadPagos().then(renderAlerts);
 }
 $("logout").onclick=()=>ask("¿Cerrar sesión en este teléfono? Después hay que volver a poner email y contraseña.","Sí, cerrar",async()=>{await sb.auth.signOut();uid=null;$("who").textContent="";show("v-login",false)});
@@ -755,12 +755,12 @@ $("pushTest").onclick=async()=>{
 /* formulario */
 let ped=null;
 function fillCats(sel){const L=catList(ped.ambito,"gasto").map(c=>c[0]);if(sel&&!L.includes(sel))L.unshift(sel);$("peCat").innerHTML=L.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}
-function fillSale(){const opts=cuentas.map(c=>`<option value="${esc(c.id)}"${ped.debita_en!=="tarjeta"&&c.id===ped.cuenta_id?" selected":""}>${esc(c.nombre)}</option>`).join("")+(ped.modo==="debito"?`<option value="tarjeta"${ped.debita_en==="tarjeta"?" selected":""}>Tarjeta de crédito</option>`:"");$("peSale").innerHTML=opts}
+function fillSale(){const own=ped.cuenta_id&&!cta(ped.cuenta_id),tj=ped.debita_en==="tarjeta";const opts=(own?`<option value="${esc(ped.cuenta_id)}"${tj?"":" selected"}>La cuenta de ${esc(nombre(ped.user_id))}</option>`:"")+(hasP()?"":`<option value=""${tj||own?"":" selected"}>Efectivo o banco</option>`)+cuentas.map(c=>`<option value="${esc(c.id)}"${!tj&&c.id===ped.cuenta_id?" selected":""}>${esc(c.nombre)}</option>`).join("")+(ped.modo==="debito"?`<option value="tarjeta"${ped.debita_en==="tarjeta"?" selected":""}>Tarjeta de crédito</option>`:"");$("peSale").innerHTML=opts}
 function editPago(id){
  const p=pagos.find(x=>x.id===id);
- ped=p?{...p}:{id:null,ambito:modo,nombre:"",categoria:catList(modo,"gasto")[0][0],dia_desde:null,dia_hasta:null,cada_meses:1,proximo:monthRange(0).from,modo:"manual",debita_en:"cuenta",cuenta_id:cuentas[0].id,monto:null};
+ ped=p?{...p}:{id:null,user_id:uid,ambito:hasP()?modo:"estudio",nombre:"",categoria:catList(modo,"gasto")[0][0],dia_desde:null,dia_hasta:null,cada_meses:1,proximo:monthRange(0).from,modo:"manual",debita_en:"cuenta",cuenta_id:cuentas[0]?cuentas[0].id:null,monto:null};
  $("peTitle").textContent=p?"Editar pago":"Nuevo pago";
- $("peNombre").value=ped.nombre;setSeg("peAmb",ped.ambito);fillCats(ped.categoria);
+ $("peNombre").value=ped.nombre;setSeg("peAmb",ped.ambito);$("peAmb").hidden=$("peAmbL").hidden=!hasP();fillCats(ped.categoria);
  $("peD1").value=ped.dia_desde||"";$("peD2").value=ped.dia_hasta||"";$("peCada").value=String(ped.cada_meses);
  {const [py,pm]=ped.proximo.split("-").map(Number),y0=new Date().getFullYear();
   $("peMes").innerHTML=Array.from({length:12},(_,i)=>{const n=new Date(2000,i,1).toLocaleDateString("es-AR",{month:"long"});return `<option value="${pad2(i+1)}"${i+1===pm?" selected":""}>${n[0].toUpperCase()+n.slice(1)}</option>`}).join("");
@@ -777,7 +777,7 @@ $("peSave").onclick=async()=>{
  if(d1&&(d1<1||d1>31)||d2&&(d2<1||d2>31)){$("peErr").textContent="Los días tienen que ir del 1 al 31.";return}
  if(d1&&!d2)d2=d1;if(d2&&!d1)d1=d2;if(d1>d2)[d1,d2]=[d2,d1];
  const sale=$("peSale").value,mon=+digits($("peMonto").value)||null,prox=$("peAnio").value+"-"+$("peMes").value+"-01";
- const row={ambito:ped.ambito,nombre,categoria:$("peCat").value,dia_desde:d1,dia_hasta:d2,cada_meses:+$("peCada").value,proximo:prox,modo:ped.modo,debita_en:sale==="tarjeta"?"tarjeta":"cuenta",cuenta_id:sale==="tarjeta"?null:sale,monto:mon};
+ const row={ambito:ped.ambito,nombre,categoria:$("peCat").value,dia_desde:d1,dia_hasta:d2,cada_meses:+$("peCada").value,proximo:prox,modo:ped.modo,debita_en:sale==="tarjeta"?"tarjeta":"cuenta",cuenta_id:sale==="tarjeta"||!sale?null:sale,monto:mon};
  try{const q=ped.id?sb.from("pagos_programados").update(row).eq("id",ped.id):sb.from("pagos_programados").insert({...row,user_id:uid,orden:pagos.filter(p=>p.ambito===row.ambito).length+1});
   const {error}=await q;if(error)throw error;await loadPagos();toast("Guardado.");renderAlerts();renderCfg();show(stack.pop()||"v-pcfg",false)}
  catch(e){$("peErr").textContent="No se pudo guardar. Fijate si tenés señal."}
