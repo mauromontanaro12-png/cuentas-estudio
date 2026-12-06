@@ -242,7 +242,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <label for="peMes">Próximo mes que vence</label><div class="two2"><select id="peMes"></select><select id="peAnio"></select></div>
 <label>Cómo se paga</label><div class="seg" id="peModo"><button data-v="manual">Pago manual</button><button data-v="debito">Débito automático</button></div>
 <label for="peSale">Sale de</label><select id="peSale"></select>
-<label for="peMonto">Monto aproximado (opcional)</label><input id="peMonto" inputmode="numeric" autocomplete="off" placeholder="0">
+<label for="peMonto">Monto de referencia (opcional, se actualiza solo con lo último que pagaste)</label><input id="peMonto" inputmode="numeric" autocomplete="off" placeholder="0">
 <div class="err" id="peErr"></div>
 <button class="save" id="peSave" style="background:var(--acc)">GUARDAR</button>
 <button class="danger" id="peDel">Borrar este pago</button>
@@ -445,7 +445,7 @@ $("save").onclick=async()=>{
  queue(r);
  $("doneTxt").textContent=(r.tipo==="gasto"?"Gasto de ":"Cobro de ")+money(n,r.moneda)+(r.tipo==="gasto"||r.ambito==="personal"?" · "+r.categoria:"")+(c?" · "+c.nombre:" ("+r.medio.toLowerCase()+")");
  $("doneBal").textContent=c?"Ahora tenés en "+c.nombre+": "+money(saldos[c.id]||0,c.moneda):"";
- const pid=draft.pago;show("v-done",false);if(pid){const p=pagos.find(x=>x.id===pid);if(p)advance(p,p.nombre+" anotado como pagado.")}await flush();
+ const pid=draft.pago;show("v-done",false);if(pid){const p=pagos.find(x=>x.id===pid);if(p){p.monto=n;sb.from("pagos_programados").update({monto:n}).eq("id",p.id).then(()=>{},()=>{});advance(p,p.nombre+" anotado como pagado.")}}await flush();
 };
 $("doneBtn").onclick=home;
 
@@ -638,7 +638,7 @@ function cuando(p){if(!p.dia_desde&&!p.dia_hasta)return "Sin fecha cargada";cons
  return (a===b?"El "+a:"Del "+a+" al "+b)+(p.cada_meses===1?" de cada mes":", cada "+p.cada_meses+" meses")}
 function comoPaga(p){const c=cta(p.cuenta_id);return p.modo==="debito"?"Débito automático"+(p.debita_en==="tarjeta"?" en la tarjeta":c?" de "+c.nombre:""):"Pago manual"+(c?" · "+c.nombre:"")}
 function pagoRow(p,withAmb){const v=venc(p),deb=p.modo==="debito";
- return `<div class="pago ${v.k}"><div><b>${esc(p.nombre)}</b>${withAmb?` <span class="amb">${p.ambito==="estudio"?"Estudio":"Personal"}</span>`:""}<br><small>${esc(cuando(p))} · ${esc(comoPaga(p))}${p.monto?" · aprox. "+esc(money(p.monto,(cta(p.cuenta_id)||{}).moneda||"ARS")):""}</small><br><span class="est">${esc(v.txt)}</span></div>
+ return `<div class="pago ${v.k}"><div><b>${esc(p.nombre)}</b>${withAmb?` <span class="amb">${p.ambito==="estudio"?"Estudio":"Personal"}</span>`:""}<br><small>${esc(cuando(p))} · ${esc(comoPaga(p))}${p.monto?" · la última vez: "+esc(money(p.monto,(cta(p.cuenta_id)||{}).moneda||"ARS")):""}</small><br><span class="est">${esc(v.txt)}</span></div>
  <div class="pb">${v.k!=="nodate"?`<button class="pay" data-pay="${esc(p.id)}">${deb?"Ya se debitó":"Ya lo pagué"}</button>`:""}<button class="ed" data-ped="${esc(p.id)}">${v.k==="nodate"?"Poner fecha":"Editar"}</button></div></div>`}
 function renderAlerts(){
  if(!hasP()){$("alerts").innerHTML="";return}
