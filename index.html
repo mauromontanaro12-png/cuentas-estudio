@@ -119,7 +119,7 @@ nav.on{display:grid}nav.three{grid-template-columns:1fr 1fr 1fr}
 .frm input,.frm select{width:100%;font:16px Inter,system-ui;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 .frm .two2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .frm .seg{margin-top:2px}.danger{width:100%;margin-top:10px;min-height:48px;border-radius:14px;color:var(--out);border:2px solid var(--out);font-weight:700}
-.alerts{margin-bottom:14px}.alerts h3{color:var(--out)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--out);color:#fff;font-size:13px;line-height:20px}
 nav button{min-height:64px;font-weight:700;font-size:17px;color:var(--mut)}nav button.sel{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:20px;z-index:9}
 .dlg.on{display:grid}.dlg>div{background:var(--card);border-radius:20px;padding:22px;max-width:380px;width:100%}
@@ -180,7 +180,6 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <div class="modesw" id="modeSw" hidden><button data-m="estudio">Estudio</button><button data-m="personal">Personal</button></div>
 <h2 class="hello" id="hello">Hola</h2>
 <div class="chips" id="chips" hidden></div>
-<div id="alerts"></div>
 <div class="two">
 <button class="mega m-out" id="goOut"><span id="outSub">Pagué algo del trabajo</span><b>GASTÉ</b></button>
 <button class="mega m-in" id="goIn"><span id="inSub">Me pagó un cliente</span><b>COBRÉ</b></button>
@@ -224,11 +223,20 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 </section>
 
 <section class="view" id="v-pag">
-<h2 style="font-size:30px;margin-bottom:6px">Pagos programados</h2>
+<h2 style="font-size:30px;margin-bottom:4px">Próximos pagos</h2>
+<p style="color:var(--mut);margin:0 0 12px">Del más cercano al más lejano.</p>
+<p class="pnote" id="pushHint" hidden>Los avisos al celular están apagados. Activalos en "Editar pagos".</p>
+<div id="pagList"></div>
+<button class="mini" id="pagCfg" style="margin-top:14px">Editar pagos</button>
+</section>
+
+<section class="view step" id="v-pcfg">
+<button class="back" data-back>‹ Volver</button>
+<h2 style="font-size:30px;margin-bottom:12px">Editar pagos</h2>
 <div class="card" id="pushCard"><h3>Avisos en el celular</h3><p id="pushTxt" style="margin:0 0 10px;color:var(--mut)"></p><div class="tools"><button id="pushOn" hidden>Activar avisos</button><button id="pushTest" hidden>Mandarme un aviso de prueba</button></div></div>
 <p class="pnote" id="pagNote"></p>
 <button class="mini" id="pagAdd" style="margin:4px 0 6px">+ Agregar un pago</button>
-<div id="pagList"></div>
+<div id="pagCfgList"></div>
 </section>
 
 <section class="view step frm" id="v-pedit">
@@ -334,7 +342,7 @@ function show(v,push=true){
  if(push&&cur&&cur.id!==v)stack.push(cur.id);
  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id===v));
  $("nav").classList.toggle("on",!["v-login","v-load"].includes(v));
- const pg=v==="v-pag"||v==="v-pedit";$("nCargar").classList.toggle("sel",v!=="v-sum"&&!pg);$("nRes").classList.toggle("sel",v==="v-sum");$("nPag").classList.toggle("sel",pg);
+ const pg=v==="v-pag"||v==="v-pedit"||v==="v-pcfg";$("nCargar").classList.toggle("sel",v!=="v-sum"&&!pg);$("nRes").classList.toggle("sel",v==="v-sum");$("nPag").classList.toggle("sel",pg);
  window.scrollTo(0,0);
 }
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>show(stack.pop()||"v-home",false));
@@ -447,7 +455,7 @@ $("save").onclick=async()=>{
  $("doneBal").textContent=c?"Ahora tenés en "+c.nombre+": "+money(saldos[c.id]||0,c.moneda):"";
  const pid=draft.pago;show("v-done",false);if(pid){const p=pagos.find(x=>x.id===pid);if(p){p.monto=n;sb.from("pagos_programados").update({monto:n}).eq("id",p.id).then(()=>{},()=>{});advance(p,p.nombre+" anotado como pagado.")}}await flush();
 };
-$("doneBtn").onclick=home;
+$("doneBtn").onclick=()=>{if(draft.pago)openPag();else home()};
 
 /* ---------- Transferencia entre cuentas ---------- */
 $("goTr").onclick=()=>{draft={tr:true,from:cuentas[0].id,to:(cuentas[1]||cuentas[0]).id};$("trOut").value="";$("trIn").value="";$("trNote").value="";$("trDate").value=today();paintTr();show("v-tr")};
@@ -629,35 +637,40 @@ function venc(p){
  const d1=Math.min(p.dia_desde||p.dia_hasta,last),d2=Math.min(p.dia_hasta||p.dia_desde,last);
  const ini=new Date(y,m-1,d1),fin=new Date(y,m-1,d2),t=new Date();t.setHours(0,0,0,0);
  const rango=d1===d2?"el "+dm(fin):"del "+dm(ini)+" al "+dm(fin);
- if(fin<t)return {k:"vencido",txt:"Venció el "+dm(fin)};
- if(t>=ini)return {k:"ahora",txt:d1===d2?"Vence hoy o en estos días: "+dm(fin):"Pagalo hasta el "+dm(fin)};
- if((ini-t)/864e5<=5)return {k:"pronto",txt:"Se viene: "+rango};
- return {k:"ok",txt:"Próximo: "+rango};
+ if(fin<t)return {k:"vencido",fin,txt:"Venció el "+dm(fin)};
+ if(t>=ini)return {k:"ahora",fin,txt:d1===d2?"Vence hoy o en estos días: "+dm(fin):"Pagalo hasta el "+dm(fin)};
+ if((ini-t)/864e5<=5)return {k:"pronto",fin,txt:"Se viene: "+rango};
+ return {k:"ok",fin,txt:"Próximo: "+rango};
 }
 function cuando(p){if(!p.dia_desde&&!p.dia_hasta)return "Sin fecha cargada";const a=p.dia_desde||p.dia_hasta,b=p.dia_hasta||p.dia_desde;
  return (a===b?"El "+a:"Del "+a+" al "+b)+(p.cada_meses===1?" de cada mes":", cada "+p.cada_meses+" meses")}
 function comoPaga(p){const c=cta(p.cuenta_id);return p.modo==="debito"?"Débito automático"+(p.debita_en==="tarjeta"?" en la tarjeta":c?" de "+c.nombre:""):"Pago manual"+(c?" · "+c.nombre:"")}
-function pagoRow(p,withAmb){const v=venc(p),deb=p.modo==="debito";
- return `<div class="pago ${v.k}"><div><b>${esc(p.nombre)}</b>${withAmb?` <span class="amb">${p.ambito==="estudio"?"Estudio":"Personal"}</span>`:""}<br><small>${esc(cuando(p))} · ${esc(comoPaga(p))}${p.monto?" · la última vez: "+esc(money(p.monto,(cta(p.cuenta_id)||{}).moneda||"ARS")):""}</small><br><span class="est">${esc(v.txt)}</span></div>
- <div class="pb">${v.k!=="nodate"?`<button class="pay" data-pay="${esc(p.id)}">${deb?"Ya se debitó":"Ya lo pagué"}</button>`:""}<button class="ed" data-ped="${esc(p.id)}">${v.k==="nodate"?"Poner fecha":"Editar"}</button></div></div>`}
+function pagoRow(p,withAmb,cfg){const v=venc(p),deb=p.modo==="debito";
+ return `<div class="pago ${v.k}"><div><b>${esc(p.nombre)}</b>${withAmb?` <span class="amb">${p.ambito==="estudio"?"Estudio":"Personal"}</span>`:""}<br><small>${esc(cuando(p))} · ${esc(comoPaga(p))}${p.monto?" · la última vez: "+esc(money(p.monto,(cta(p.cuenta_id)||{}).moneda||"ARS")):""}</small><br>${cfg?"":`<span class="est">${esc(v.txt)}</span>`}</div>
+ <div class="pb">${cfg?`<button class="ed" data-ped="${esc(p.id)}">${v.k==="nodate"?"Poner fecha":"Editar"}</button>`:`<button class="pay" data-pay="${esc(p.id)}">${deb?"Ya se debitó":"Ya lo pagué"}</button>`}</div></div>`}
 function renderAlerts(){
- if(!hasP()){$("alerts").innerHTML="";return}
- const L=pagos.filter(p=>["vencido","ahora","pronto"].includes(venc(p).k)).sort((a,b)=>["vencido","ahora","pronto"].indexOf(venc(a).k)-["vencido","ahora","pronto"].indexOf(venc(b).k));
- $("alerts").innerHTML=L.length?`<div class="card alerts"><h3>Pagos para hacer</h3>${L.map(p=>pagoRow(p,true)).join("")}</div>`:"";
+ if(!hasP())return;
+ const n=pagos.filter(p=>["vencido","ahora"].includes(venc(p).k)).length;
+ $("nPag").innerHTML="Pagos"+(n?` <span class="badge">${n}</span>`:"");
 }
 function renderPagos(){
+ const L=pagos.filter(p=>venc(p).k!=="nodate").sort((a,b)=>venc(a).fin-venc(b).fin);
+ $("pagList").innerHTML=L.length?L.map(p=>pagoRow(p,true,false)).join(""):'<div class="empty">No hay pagos con fecha. Cargalos en "Editar pagos".</div>';
+}
+function renderCfg(){
  const g=a=>pagos.filter(p=>p.ambito===a);
- $("pagList").innerHTML=["estudio","personal"].map(a=>`<h2 class="pgh">${a==="estudio"?"Del estudio":"Personales"}</h2>${g(a).length?g(a).map(p=>pagoRow(p,false)).join(""):'<div class="empty">No hay pagos cargados.</div>'}`).join("");
+ $("pagCfgList").innerHTML=["estudio","personal"].map(a=>`<h2 class="pgh">${a==="estudio"?"Del estudio":"Personales"}</h2>${g(a).length?g(a).map(p=>pagoRow(p,false,true)).join(""):'<div class="empty">No hay pagos cargados.</div>'}`).join("");
  const nd=pagos.filter(p=>venc(p).k==="nodate").length;
  $("pagNote").textContent=nd?"A "+nd+" pagos les falta el día de vencimiento. Tocá \"Poner fecha\" para que te avise.":"";
 }
+function rePag(){renderAlerts();if($("v-pag").classList.contains("on"))renderPagos();if($("v-pcfg").classList.contains("on"))renderCfg()}
 const addMonths=(iso,n)=>{const [y,m]=iso.split("-").map(Number);const d=new Date(y,m-1+n,1);return ymd(d)};
 async function advance(p,msg){
  const nuevo=addMonths(p.proximo,p.cada_meses);
  try{const {error}=await sb.from("pagos_programados").update({proximo:nuevo}).eq("id",p.id);if(error)throw error;p.proximo=nuevo;store.set("ej_pagos",pagos);
   toast(msg||(p.nombre+": listo. Próximo aviso en "+new Date(...nuevo.split("-").map((x,i)=>i===1?x-1:+x)).toLocaleDateString("es-AR",{month:"long"})+"."))}
  catch(e){toast("No se pudo marcar como pagado. Fijate si tenés señal.")}
- renderAlerts();if($("v-pag").classList.contains("on"))renderPagos();
+ rePag();
 }
 function payPago(id){
  const p=pagos.find(x=>x.id===id);if(!p)return;
@@ -666,7 +679,9 @@ function payPago(id){
  openAmt();
 }
 document.addEventListener("click",e=>{const a=e.target.closest("[data-pay]"),b=e.target.closest("[data-ped]");if(a)payPago(a.dataset.pay);if(b)editPago(b.dataset.ped)});
-$("nPag").onclick=()=>{stack=[];renderPagos();pushState();show("v-pag",false);loadPagos().then(()=>{renderPagos();renderAlerts()})};
+function openPag(){stack=[];renderPagos();show("v-pag",false);pushState();loadPagos().then(()=>{renderPagos();renderAlerts()})}
+$("nPag").onclick=openPag;
+$("pagCfg").onclick=()=>{renderCfg();pushState();show("v-pcfg")};
 $("pagAdd").onclick=()=>editPago(null);
 
 /* avisos al celular */
@@ -674,12 +689,12 @@ const VAPID="BLLzwNVovm8QaQN9RwlGI-9S8kTUoPgdExlgusP_0GP0ePePP62CTuLDN5ZMeuIHexh
 const b64u=s=>{const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
 async function pushState(){
- const t=$("pushTxt");$("pushOn").hidden=true;$("pushTest").hidden=true;
+ const t=$("pushTxt");$("pushHint").hidden=true;$("pushOn").hidden=true;$("pushTest").hidden=true;
  if(!pushOK()){t.textContent="En este celular no se pueden activar desde acá. En el iPhone tenés que abrir la app desde el ícono de la pantalla de inicio (no desde Safari).";return}
  if(Notification.permission==="denied"){t.textContent="Bloqueaste las notificaciones para esta app. Activalas en Ajustes del iPhone → Notificaciones → Estudio.";return}
  let sub=null;try{sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription()}catch(e){}
  if(sub&&Notification.permission==="granted"){t.textContent="Activados en este celular. Te avisa a las 9 de la mañana el día antes de cada vencimiento, y de nuevo el último día si todavía no lo marcaste como pagado.";$("pushTest").hidden=false}
- else{t.textContent="Todavía no están activados en este celular.";$("pushOn").hidden=false}
+ else{t.textContent="Todavía no están activados en este celular.";$("pushOn").hidden=false;$("pushHint").hidden=false}
 }
 $("pushOn").onclick=async()=>{
  try{const perm=await Notification.requestPermission();if(perm!=="granted"){pushState();return}
@@ -722,11 +737,11 @@ $("peSave").onclick=async()=>{
  const sale=$("peSale").value,mon=+digits($("peMonto").value)||null,prox=$("peAnio").value+"-"+$("peMes").value+"-01";
  const row={ambito:ped.ambito,nombre,categoria:$("peCat").value,dia_desde:d1,dia_hasta:d2,cada_meses:+$("peCada").value,proximo:prox,modo:ped.modo,debita_en:sale==="tarjeta"?"tarjeta":"cuenta",cuenta_id:sale==="tarjeta"?null:sale,monto:mon};
  try{const q=ped.id?sb.from("pagos_programados").update(row).eq("id",ped.id):sb.from("pagos_programados").insert({...row,user_id:uid,orden:pagos.filter(p=>p.ambito===row.ambito).length+1});
-  const {error}=await q;if(error)throw error;await loadPagos();toast("Guardado.");renderAlerts();renderPagos();show("v-pag",false)}
+  const {error}=await q;if(error)throw error;await loadPagos();toast("Guardado.");renderAlerts();renderCfg();show(stack.pop()||"v-pcfg",false)}
  catch(e){$("peErr").textContent="No se pudo guardar. Fijate si tenés señal."}
 };
 $("peDel").onclick=()=>ask("¿Borrar el pago programado \""+ped.nombre+"\"? Los gastos que ya anotaste no se borran.","Sí, borrar",async()=>{
- try{const {error}=await sb.from("pagos_programados").delete().eq("id",ped.id);if(error)throw error;await loadPagos();renderAlerts();renderPagos();show("v-pag",false);toast("Borrado.")}catch(e){toast("No se pudo borrar.")}});
+ try{const {error}=await sb.from("pagos_programados").delete().eq("id",ped.id);if(error)throw error;await loadPagos();renderAlerts();renderCfg();show(stack.pop()||"v-pcfg",false);toast("Borrado.")}catch(e){toast("No se pudo borrar.")}});
 
 /* ---------- Arranque ---------- */
 window.addEventListener("online",flush);
