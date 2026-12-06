@@ -134,7 +134,8 @@ body.personal{--bg:light-dark(#ece6fb,#170d2b);--card:light-dark(#fff,#261a40);-
 .modesw button.sel{background:var(--acc);color:#fff}
 body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
-.chip{flex:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;font-size:14px}
+.chiphint{width:100%;margin:0;color:var(--mut);font-size:13px}
+.chip{text-align:left;flex:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;font-size:14px}
 .chip b{display:block;font-size:16px;white-space:nowrap}
 .mini{width:100%;margin-top:12px;min-height:56px;border-radius:18px;background:var(--card);border:2px solid var(--line);font-weight:700;font-size:18px}
 .accs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
@@ -387,7 +388,17 @@ async function loadCuentas(){try{const {data,error}=await sb.from("cuentas").sel
 async function loadSaldos(){if(!hasP())return;try{const {data,error}=await sb.rpc("mis_saldos");if(!error&&data){saldos={};data.forEach(s=>saldos[s.cuenta_id]=+s.saldo);store.set("ej_saldos",saldos);paintChips()}}catch(e){}}
 const withPending=(list,filter)=>{const ids=new Set(list.map(r=>r.id));return pending.filter(r=>!ids.has(r.id)&&filter(r)).map(r=>({...r,_pend:true})).concat(list)};
 function refreshAll(){if($("v-home").classList.contains("on"))renderRecent();if($("v-sum").classList.contains("on"))renderSum()}
-function paintChips(){$("chips").innerHTML=cuentas.map(c=>`<div class="chip">${esc(c.nombre)}<b>${esc(money(saldos[c.id]||0,c.moneda))}</b></div>`).join("")}
+function paintChips(){$("chips").innerHTML=cuentas.map(c=>`<button class="chip" data-fix="${esc(c.id)}">${esc(c.nombre)}<b>${esc(money(saldos[c.id]||0,c.moneda))}</b></button>`).join("")+(cuentas.length?'<p class="chiphint">Tocá una cuenta para corregir cuánta plata tiene.</p>':"")}
+function fixSaldo(id){const c=cta(id);if(!c)return;
+ ask("¿Cuánto tenés hoy en "+c.nombre+"? Ahora figura "+money(saldos[c.id]||0,c.moneda)+".","Guardar",async()=>{
+  const raw=$("fixIn").value;if(!digits(raw)&&!/0/.test(raw)){toast("No escribiste ningún monto.");return}
+  const v=(/^\s*[-−]/.test(raw)?-1:1)*(+digits(raw)||0),cur=saldos[c.id]||0,nuevo=(+c.saldo_inicial)+(v-cur);
+  try{const {error}=await sb.from("cuentas").update({saldo_inicial:nuevo}).eq("id",c.id);if(error)throw error;c.saldo_inicial=nuevo;store.set("ej_cuentas",cuentas);await loadSaldos();paintChips();if($("v-sum").classList.contains("on"))renderSum();toast("Listo: "+c.nombre+" ahora tiene "+money(v,c.moneda)+".")}
+  catch(err){toast("No se pudo guardar. Fijate si tenés señal.")}
+ },`<input id="fixIn" inputmode="text" placeholder="${c.moneda==="USD"?"US$":"$"} 0" autocomplete="off">`);
+ $("dlgExtra").onclick=null;setTimeout(()=>$("fixIn")&&$("fixIn").focus(),50)}
+$("chips").addEventListener("click",e=>{const b=e.target.closest("[data-fix]");if(b)fixSaldo(b.dataset.fix)});
+
 
 /* ---------- Entrar ---------- */
 $("loginForm").onsubmit=async e=>{
@@ -621,13 +632,7 @@ $("sumBody").addEventListener("click",e=>{
   $("dlgExtra").onclick=ev=>{const b=ev.target.closest("[data-pick]");if(!b)return;closeDlg();
    queue({id:uuid(),user_id:uid,ambito:"liquidacion",tipo:dir,categoria:"Liquidación estudio",monto:rest,moneda:cur,medio:medioDe(cta(b.dataset.pick)),cuenta_id:b.dataset.pick,nota:null,fecha:l.dataset.fecha,creado:new Date().toISOString()});
    toast("Pago registrado.");flush().then(renderSum);renderSum()}}
- if(fx){const c=cta(fx.dataset.fix);
-  ask("¿Cuánto tenés hoy en "+c.nombre+"?","Guardar",async()=>{
-   const v=+digits($("fixIn").value);if(isNaN(v))return;const cur=saldos[c.id]||0,nuevo=(+c.saldo_inicial)+(v-cur);
-   try{const {error}=await sb.from("cuentas").update({saldo_inicial:nuevo}).eq("id",c.id);if(error)throw error;c.saldo_inicial=nuevo;store.set("ej_cuentas",cuentas);await loadSaldos();renderSum();toast("Saldo corregido.")}
-   catch(err){toast("No se pudo guardar. Fijate si tenés señal.")}
-  },`<input id="fixIn" inputmode="numeric" placeholder="${c.moneda==="USD"?"US$":"$"} 0" autocomplete="off">`);
-  $("dlgExtra").onclick=null;setTimeout(()=>$("fixIn")&&$("fixIn").focus(),50)}
+ if(fx)fixSaldo(fx.dataset.fix);
 });
 $("prevM").onclick=()=>{monthOff--;renderSum()};$("nextM").onclick=()=>{if(monthOff<0){monthOff++;renderSum()}};
 $("nRes").onclick=()=>{show("v-sum",false);renderSum();loadSaldos()};
