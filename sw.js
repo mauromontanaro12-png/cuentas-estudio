@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra aunque no haya señal.
 // Cambiar VERSION en cada actualización.
-const VERSION = "v8";
+const VERSION = "v9";
 const FILES = ["./", "./index.html", "./supabase.js", "./591.supabase.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -20,4 +20,20 @@ self.addEventListener("fetch", e => {
       return r;
     }).catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
   );
+});
+
+// Notificaciones de pagos (las manda la función "avisos-pagos" de Supabase).
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Estudio Juanes", {
+    body: d.body || "", icon: "icon-192.png", badge: "icon-192.png", data: { url: d.url || "./" }
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if ("focus" in c) return c.focus();
+    return self.clients.openWindow(e.notification.data && e.notification.data.url || "./");
+  }));
 });

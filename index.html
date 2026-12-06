@@ -225,6 +225,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 
 <section class="view" id="v-pag">
 <h2 style="font-size:30px;margin-bottom:6px">Pagos programados</h2>
+<div class="card" id="pushCard"><h3>Avisos en el celular</h3><p id="pushTxt" style="margin:0 0 10px;color:var(--mut)"></p><div class="tools"><button id="pushOn" hidden>Activar avisos</button><button id="pushTest" hidden>Mandarme un aviso de prueba</button></div></div>
 <p class="pnote" id="pagNote"></p>
 <button class="mini" id="pagAdd" style="margin:4px 0 6px">+ Agregar un pago</button>
 <div id="pagList"></div>
@@ -665,8 +666,34 @@ function payPago(id){
  openAmt();
 }
 document.addEventListener("click",e=>{const a=e.target.closest("[data-pay]"),b=e.target.closest("[data-ped]");if(a)payPago(a.dataset.pay);if(b)editPago(b.dataset.ped)});
-$("nPag").onclick=()=>{stack=[];renderPagos();show("v-pag",false);loadPagos().then(()=>{renderPagos();renderAlerts()})};
+$("nPag").onclick=()=>{stack=[];renderPagos();pushState();show("v-pag",false);loadPagos().then(()=>{renderPagos();renderAlerts()})};
 $("pagAdd").onclick=()=>editPago(null);
+
+/* avisos al celular */
+const VAPID="BLLzwNVovm8QaQN9RwlGI-9S8kTUoPgdExlgusP_0GP0ePePP62CTuLDN5ZMeuIHexhjT3i292b3eH9BdIrM7gc";
+const b64u=s=>{const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+async function pushState(){
+ const t=$("pushTxt");$("pushOn").hidden=true;$("pushTest").hidden=true;
+ if(!pushOK()){t.textContent="En este celular no se pueden activar desde acá. En el iPhone tenés que abrir la app desde el ícono de la pantalla de inicio (no desde Safari).";return}
+ if(Notification.permission==="denied"){t.textContent="Bloqueaste las notificaciones para esta app. Activalas en Ajustes del iPhone → Notificaciones → Estudio.";return}
+ let sub=null;try{sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription()}catch(e){}
+ if(sub&&Notification.permission==="granted"){t.textContent="Activados en este celular. Te avisa a las 9 de la mañana el día antes de cada vencimiento, y de nuevo el último día si todavía no lo marcaste como pagado.";$("pushTest").hidden=false}
+ else{t.textContent="Todavía no están activados en este celular.";$("pushOn").hidden=false}
+}
+$("pushOn").onclick=async()=>{
+ try{const perm=await Notification.requestPermission();if(perm!=="granted"){pushState();return}
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+  const j=sub.toJSON();const {error}=await sb.from("push_subs").upsert({user_id:uid,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:"endpoint"});if(error)throw error;
+  toast("Avisos activados.");pushState();
+ }catch(e){toast("No se pudieron activar. Probá de nuevo con señal.")}
+};
+$("pushTest").onclick=async()=>{
+ try{const {data,error}=await sb.functions.invoke("avisos-pagos",{body:{test:true}});if(error)throw error;
+  toast(data&&data.enviados?"Listo, te tiene que llegar en unos segundos.":"No encontré tu celular. Tocá de nuevo Activar avisos.");if(!(data&&data.enviados)){$("pushOn").hidden=false}}
+ catch(e){toast("No se pudo mandar el aviso de prueba.")}
+};
 
 /* formulario */
 let ped=null;
