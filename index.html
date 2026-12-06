@@ -119,6 +119,13 @@ nav.on{display:grid}nav.three{grid-template-columns:1fr 1fr 1fr}
 .frm input,.frm select{width:100%;font:16px Inter,system-ui;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 .frm .two2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .frm .seg{margin-top:2px}.danger{width:100%;margin-top:10px;min-height:48px;border-radius:14px;color:var(--out);border:2px solid var(--out);font-weight:700}
+.cmtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.cmtabs button{background:var(--card);border:2px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;min-height:40px}.cmtabs button.sel{background:var(--acc);border-color:var(--acc);color:#fff}
+.cmrow{display:grid;grid-template-columns:28px 1fr 36px 36px auto auto;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.cmrow svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cmrow button{min-height:36px;font-size:14px;border-radius:8px}.cmrow [data-up],.cmrow [data-dn]{background:var(--bg);font-size:18px}.cmrow button:disabled{opacity:.25}
+.cme{color:var(--acc);text-decoration:underline}.cmd{color:var(--out);text-decoration:underline}
+.icpick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}.icpick button{flex:none!important;min-height:44px!important;border:2px solid var(--line)!important;background:var(--bg);display:grid;place-items:center;padding:0}
+.icpick button.sel{border-color:var(--acc)!important;background:var(--card)}.icpick svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--out);color:#fff;font-size:13px;line-height:20px}
 nav button{min-height:64px;font-weight:700;font-size:17px;color:var(--mut)}nav button.sel{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:20px;z-index:9}
@@ -194,6 +201,16 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <button class="back" data-back>‹ Volver</button>
 <h2 id="catTitle">¿En qué gastaste?</h2>
 <div class="cats" id="cats"></div>
+<button class="mini" id="catEdit" hidden style="margin-top:14px">Editar categorías</button>
+</section>
+
+<section class="view step" id="v-catm">
+<button class="back" data-back>‹ Volver</button>
+<h2 style="font-size:30px;margin-bottom:12px">Categorías</h2>
+<div class="cmtabs" id="cmTabs"><button data-k="estudio_gasto">Estudio · gastos</button><button data-k="personal_gasto">Personal · gastos</button><button data-k="personal_cobro">Personal · ingresos</button></div>
+<p style="color:var(--mut);font-size:14px" id="cmNote"></p>
+<div id="cmList"></div>
+<button class="mini" id="cmAdd" style="margin-top:10px">+ Agregar categoría</button>
 </section>
 
 <section class="view step" id="v-amt">
@@ -334,7 +351,7 @@ const medioDe=c=>/efectivo/i.test(c.nombre)?"Efectivo":"Transferencia";
 
 function toast(t){$("toast").textContent=t;$("toast").classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>$("toast").classList.remove("on"),3500)}
 let dlgYes=null;
-function ask(t,yes,fn,extra){$("dlgTxt").textContent=t;$("dlgYes").textContent=yes;$("dlgYes").hidden=!yes;$("dlgExtra").innerHTML=extra||"";dlgYes=fn;$("dlg").classList.add("on")}
+function ask(t,yes,fn,extra){$("dlgNo").textContent="No";$("dlgYes").style.background="";$("dlgTxt").textContent=t;$("dlgYes").textContent=yes;$("dlgYes").hidden=!yes;$("dlgExtra").innerHTML=extra||"";dlgYes=fn;$("dlg").classList.add("on")}
 const closeDlg=()=>$("dlg").classList.remove("on");
 $("dlgNo").onclick=closeDlg;
 $("dlgYes").onclick=()=>{const f=dlgYes;closeDlg();f&&f()};
@@ -419,22 +436,23 @@ async function start(session){
   if(ok){$("lErr").textContent="Este usuario todavía no está habilitado en el estudio.";await sb.auth.signOut()}
   else $("lErr").textContent="No hay conexión. Probá de nuevo cuando tengas señal.";
   show("v-login",false);return}
- await loadCuentas();setModo(modo);$("nPag").hidden=!hasP();$("nav").classList.toggle("three",hasP());
+ await loadCuentas();await loadCats();setModo(modo);$("nPag").hidden=!hasP();$("nav").classList.toggle("three",hasP());
  $("who").textContent=me;home();flush();loadSaldos();loadPagos().then(renderAlerts);
 }
 $("logout").onclick=()=>ask("¿Cerrar sesión en este teléfono? Después hay que volver a poner email y contraseña.","Sí, cerrar",async()=>{await sb.auth.signOut();uid=null;$("who").textContent="";show("v-login",false)});
 
 /* ---------- Cargar ---------- */
 function home(){stack=[];draft={};$("hello").textContent=modo==="personal"?"Tus cuentas, "+me+".":"Hola, "+me+". ¿Qué querés anotar?";paintChips();renderAlerts();show("v-home",false);renderRecent()}
-function openCats(list,title,color){
+function openCats(list,title,color,amb,tipo){
  $("catTitle").textContent=title;
- $("cats").innerHTML=list.map(([n,ic],i)=>`<button class="cat" data-i="${i}" style="--out:${color}"><svg viewBox="0 0 24 24">${I[ic]}</svg>${esc(n)}</button>`).join("");
+ $("catEdit").hidden=!(hasP()&&amb);$("catEdit").onclick=()=>openCatm(amb,tipo);
+ $("cats").innerHTML=list.map(([n,ic],i)=>`<button class="cat" data-i="${i}" style="--out:${color}"><svg viewBox="0 0 24 24">${I[ic]||I.dots}</svg>${esc(n)}</button>`).join("");
  $("cats").onclick=e=>{const b=e.target.closest(".cat");if(!b)return;pickCat(list[b.dataset.i][0])};
  show("v-cat");
 }
 function pickCat(c){if(draft.moveId)return doMove(c);draft.cat=c;openAmt()}
-$("goOut").onclick=()=>{draft={type:"gasto",ambito:modo};openCats(CAT[modo+"_gasto"],"¿En qué gastaste?","var(--out)")};
-$("goIn").onclick=()=>{draft={type:"cobro",ambito:modo};if(modo==="personal")openCats(CAT.personal_cobro,"¿Qué plata te entró?","var(--in)");else{draft.cat="Cobro";openAmt()}};
+$("goOut").onclick=()=>{draft={type:"gasto",ambito:modo};openCats(catList(modo,"gasto"),"¿En qué gastaste?","var(--out)",modo,"gasto")};
+$("goIn").onclick=()=>{draft={type:"cobro",ambito:modo};if(modo==="personal")openCats(catList("personal","cobro"),"¿Qué plata te entró?","var(--in)","personal","cobro");else{draft.cat="Cobro";openAmt()}};
 function setSeg(id,v){$(id).querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b.dataset.v===v))}
 function accGrid(el,sel,filter){el.innerHTML=cuentas.filter(filter||(()=>true)).map(c=>`<button class="acc${c.id===sel?" sel":""}" data-id="${esc(c.id)}">${esc(c.nombre)}<small>${c.moneda==="USD"?"Dólares":"Pesos"}</small></button>`).join("")}
 function openAmt(){
@@ -530,7 +548,7 @@ document.addEventListener("click",e=>{
  if(m){const r=known[m.dataset.mv];if(!r)return;const to=r.ambito==="estudio"?"personal":"estudio";
   draft={moveId:r.id,moveTo:to,moveRow:r};
   if(to==="estudio"&&r.tipo==="cobro")return doMove("Cobro");
-  openCats(CAT[to+"_"+r.tipo],"Pasar a "+(to==="estudio"?"Estudio":"Personal")+": elegí la categoría",r.tipo==="gasto"?"var(--out)":"var(--in)")}
+  openCats(catList(to,r.tipo),"Pasar a "+(to==="estudio"?"Estudio":"Personal")+": elegí la categoría",r.tipo==="gasto"?"var(--out)":"var(--in)")}
 });
 async function doMove(cat){
  const r=draft.moveRow,c=cta(r.cuenta_id),to=draft.moveTo;
@@ -733,11 +751,11 @@ $("pushTest").onclick=async()=>{
 
 /* formulario */
 let ped=null;
-function fillCats(sel){const L=CAT[ped.ambito+"_gasto"].map(c=>c[0]);if(sel&&!L.includes(sel))L.unshift(sel);$("peCat").innerHTML=L.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}
+function fillCats(sel){const L=catList(ped.ambito,"gasto").map(c=>c[0]);if(sel&&!L.includes(sel))L.unshift(sel);$("peCat").innerHTML=L.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}
 function fillSale(){const opts=cuentas.map(c=>`<option value="${esc(c.id)}"${ped.debita_en!=="tarjeta"&&c.id===ped.cuenta_id?" selected":""}>${esc(c.nombre)}</option>`).join("")+(ped.modo==="debito"?`<option value="tarjeta"${ped.debita_en==="tarjeta"?" selected":""}>Tarjeta de crédito</option>`:"");$("peSale").innerHTML=opts}
 function editPago(id){
  const p=pagos.find(x=>x.id===id);
- ped=p?{...p}:{id:null,ambito:modo,nombre:"",categoria:CAT[modo+"_gasto"][0][0],dia_desde:null,dia_hasta:null,cada_meses:1,proximo:monthRange(0).from,modo:"manual",debita_en:"cuenta",cuenta_id:cuentas[0].id,monto:null};
+ ped=p?{...p}:{id:null,ambito:modo,nombre:"",categoria:catList(modo,"gasto")[0][0],dia_desde:null,dia_hasta:null,cada_meses:1,proximo:monthRange(0).from,modo:"manual",debita_en:"cuenta",cuenta_id:cuentas[0].id,monto:null};
  $("peTitle").textContent=p?"Editar pago":"Nuevo pago";
  $("peNombre").value=ped.nombre;setSeg("peAmb",ped.ambito);fillCats(ped.categoria);
  $("peD1").value=ped.dia_desde||"";$("peD2").value=ped.dia_hasta||"";$("peCada").value=String(ped.cada_meses);
@@ -763,6 +781,52 @@ $("peSave").onclick=async()=>{
 };
 $("peDel").onclick=()=>ask("¿Borrar el pago programado \""+ped.nombre+"\"? Los gastos que ya anotaste no se borran.","Sí, borrar",async()=>{
  try{const {error}=await sb.from("pagos_programados").delete().eq("id",ped.id);if(error)throw error;await loadPagos();renderAlerts();renderCfg();show(stack.pop()||"v-pcfg",false);toast("Borrado.")}catch(e){toast("No se pudo borrar.")}});
+
+/* ---------- Categorías editables ---------- */
+let cats=store.get("ej_cats",[]);
+async function loadCats(){try{const {data,error}=await sb.from("categorias").select("*").order("orden");if(!error&&data){cats=data;store.set("ej_cats",cats)}}catch(e){}}
+const catRows=(amb,tipo)=>cats.filter(c=>c.ambito===amb&&c.tipo===tipo).sort((a,b)=>a.orden-b.orden);
+function catList(amb,tipo){const L=catRows(amb,tipo);return L.length?L.map(c=>[c.nombre,c.icono]):(CAT[amb+"_"+tipo]||[["Otros","dots"]])}
+let cm={amb:"personal",tipo:"gasto"};
+function openCatm(amb,tipo){cm={amb,tipo};renderCatm();show("v-catm")}
+function renderCatm(){
+ $("cmTabs").querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b.dataset.k===cm.amb+"_"+cm.tipo));
+ const L=catRows(cm.amb,cm.tipo);
+ $("cmList").innerHTML=L.length?L.map((c,i)=>`<div class="cmrow"><svg viewBox="0 0 24 24">${I[c.icono]||I.dots}</svg><b>${esc(c.nombre)}</b>
+ <button aria-label="Subir" data-up="${i}"${i?"":" disabled"}>↑</button><button aria-label="Bajar" data-dn="${i}"${i<L.length-1?"":" disabled"}>↓</button><button class="cme" data-cme="${esc(c.id)}">editar</button><button class="cmd" data-cmd="${esc(c.id)}">borrar</button></div>`).join(""):'<div class="empty">No hay categorías.</div>';
+ $("cmNote").textContent=cm.amb==="estudio"?"Las categorías del estudio las comparten vos y tu mamá.":"Estas categorías solo las ves vos.";
+}
+$("cmTabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;const [a,t]=b.dataset.k.split("_");cm={amb:a,tipo:t};renderCatm()};
+function iconPick(sel){return `<input id="cmName" autocomplete="off" placeholder="Nombre" style="text-align:left;font-size:18px">
+ <div class="icpick">${Object.keys(I).filter(k=>k!=="back"||cm.tipo==="cobro").map(k=>`<button data-ic="${k}" class="${k===sel?"sel":""}"><svg viewBox="0 0 24 24">${I[k]}</svg></button>`).join("")}</div>`}
+function catDialog(c){
+ let icon=c?c.icono:"dots";
+ ask(c?"Editar categoría":"Nueva categoría",c?"Guardar":"Agregar",async()=>{
+  const nombre=$("cmName").value.trim().replace(/\s+/g," ");if(!nombre){toast("Poné un nombre.");return}
+  if(catRows(cm.amb,cm.tipo).some(x=>x.nombre.toLowerCase()===nombre.toLowerCase()&&(!c||x.id!==c.id))){toast("Ya existe una categoría con ese nombre.");return}
+  try{
+   if(c){const old=c.nombre;const {error}=await sb.from("categorias").update({nombre,icono:icon}).eq("id",c.id);if(error)throw error;
+    if(old!==nombre){let q=sb.from("movimientos").update({categoria:nombre}).eq("ambito",cm.amb).eq("tipo",cm.tipo).eq("categoria",old);if(cm.amb==="personal")q=q.eq("user_id",uid);await q;
+     if(cm.tipo==="gasto")await sb.from("pagos_programados").update({categoria:nombre}).eq("ambito",cm.amb).eq("categoria",old);
+     pending.forEach(r=>{if(r.ambito===cm.amb&&r.tipo===cm.tipo&&r.categoria===old)r.categoria=nombre});store.set("ej_pending",pending);loadPagos()}}
+   else{const {error}=await sb.from("categorias").insert({user_id:uid,ambito:cm.amb,tipo:cm.tipo,nombre,icono:icon,orden:(catRows(cm.amb,cm.tipo).slice(-1)[0]||{orden:0}).orden+1});if(error)throw error}
+   await loadCats();renderCatm();toast(c?"Categoría actualizada.":"Categoría agregada.")
+  }catch(e){toast("No se pudo guardar. Fijate si tenés señal.")}
+ },iconPick(icon));
+ $("cmName").value=c?c.nombre:"";$("dlgNo").textContent="Cancelar";$("dlgYes").style.background="var(--acc)";
+ $("dlgExtra").onclick=e=>{const b=e.target.closest("[data-ic]");if(!b)return;icon=b.dataset.ic;$("dlgExtra").querySelectorAll("[data-ic]").forEach(x=>x.classList.toggle("sel",x===b))};
+}
+$("cmAdd").onclick=()=>catDialog(null);
+$("cmList").onclick=async e=>{
+ const L=catRows(cm.amb,cm.tipo),up=e.target.closest("[data-up]"),dn=e.target.closest("[data-dn]"),ed=e.target.closest("[data-cme]"),del=e.target.closest("[data-cmd]");
+ if(up||dn){const i=+(up||dn).dataset[up?"up":"dn"],j=up?i-1:i+1;if(!L[j])return;
+  const a=L[i],b=L[j],oa=a.orden,ob=b.orden===oa?oa+(up?-1:1):b.orden;
+  try{await sb.from("categorias").update({orden:ob}).eq("id",a.id);await sb.from("categorias").update({orden:oa}).eq("id",b.id);a.orden=ob;b.orden=oa;store.set("ej_cats",cats);renderCatm()}catch(x){toast("No se pudo mover.")}}
+ if(ed)catDialog(cats.find(c=>c.id===ed.dataset.cme));
+ if(del){const c=cats.find(x=>x.id===del.dataset.cmd);if(!c)return;
+  ask("¿Borrar la categoría \""+c.nombre+"\"? Los movimientos que ya cargaste con ella no se borran: siguen apareciendo en el resumen con ese nombre.","Sí, borrar",async()=>{
+   try{const {error}=await sb.from("categorias").delete().eq("id",c.id);if(error)throw error;await loadCats();renderCatm();toast("Categoría borrada.")}catch(x){toast("No se pudo borrar.")}})}
+};
 
 /* ---------- Arranque ---------- */
 window.addEventListener("online",flush);
