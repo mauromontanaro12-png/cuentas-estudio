@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra aunque no haya señal.
 // Cambiar VERSION en cada actualización.
-const VERSION = "v9";
+const VERSION = "v10";
 const FILES = ["./", "./index.html", "./supabase.js", "./591.supabase.js", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {

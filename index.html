@@ -239,7 +239,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <label for="peCat">Categoría (para cuando lo anotes como gasto)</label><select id="peCat"></select>
 <label>Días de vencimiento</label><div class="two2"><input id="peD1" type="number" inputmode="numeric" min="1" max="31" placeholder="Desde el día"><input id="peD2" type="number" inputmode="numeric" min="1" max="31" placeholder="Hasta el día"></div>
 <label for="peCada">Se repite</label><select id="peCada"><option value="1">Todos los meses</option><option value="2">Cada 2 meses</option><option value="3">Cada 3 meses</option><option value="4">Cada 4 meses</option><option value="6">Cada 6 meses</option><option value="12">Una vez por año</option></select>
-<label for="peProx">Próximo mes que vence</label><input id="peProx" type="month">
+<label for="peMes">Próximo mes que vence</label><div class="two2"><select id="peMes"></select><select id="peAnio"></select></div>
 <label>Cómo se paga</label><div class="seg" id="peModo"><button data-v="manual">Pago manual</button><button data-v="debito">Débito automático</button></div>
 <label for="peSale">Sale de</label><select id="peSale"></select>
 <label for="peMonto">Monto aproximado (opcional)</label><input id="peMonto" inputmode="numeric" autocomplete="off" placeholder="0">
@@ -705,7 +705,9 @@ function editPago(id){
  $("peTitle").textContent=p?"Editar pago":"Nuevo pago";
  $("peNombre").value=ped.nombre;setSeg("peAmb",ped.ambito);fillCats(ped.categoria);
  $("peD1").value=ped.dia_desde||"";$("peD2").value=ped.dia_hasta||"";$("peCada").value=String(ped.cada_meses);
- $("peProx").value=ped.proximo.slice(0,7);setSeg("peModo",ped.modo);fillSale();
+ {const [py,pm]=ped.proximo.split("-").map(Number),y0=new Date().getFullYear();
+  $("peMes").innerHTML=Array.from({length:12},(_,i)=>{const n=new Date(2000,i,1).toLocaleDateString("es-AR",{month:"long"});return `<option value="${pad2(i+1)}"${i+1===pm?" selected":""}>${n[0].toUpperCase()+n.slice(1)}</option>`}).join("");
+  $("peAnio").innerHTML=[y0-1,y0,y0+1,y0+2].map(y=>`<option${y===py?" selected":""}>${y}</option>`).join("")}setSeg("peModo",ped.modo);fillSale();
  $("peMonto").value=ped.monto?Math.round(+ped.monto).toLocaleString("es-AR"):"";$("peDel").hidden=!p;$("peErr").textContent="";
  show("v-pedit");
 }
@@ -717,7 +719,7 @@ $("peSave").onclick=async()=>{
  let d1=parseInt($("peD1").value)||null,d2=parseInt($("peD2").value)||null;
  if(d1&&(d1<1||d1>31)||d2&&(d2<1||d2>31)){$("peErr").textContent="Los días tienen que ir del 1 al 31.";return}
  if(d1&&!d2)d2=d1;if(d2&&!d1)d1=d2;if(d1>d2)[d1,d2]=[d2,d1];
- const sale=$("peSale").value,mon=+digits($("peMonto").value)||null,prox=($("peProx").value||monthRange(0).pre)+"-01";
+ const sale=$("peSale").value,mon=+digits($("peMonto").value)||null,prox=$("peAnio").value+"-"+$("peMes").value+"-01";
  const row={ambito:ped.ambito,nombre,categoria:$("peCat").value,dia_desde:d1,dia_hasta:d2,cada_meses:+$("peCada").value,proximo:prox,modo:ped.modo,debita_en:sale==="tarjeta"?"tarjeta":"cuenta",cuenta_id:sale==="tarjeta"?null:sale,monto:mon};
  try{const q=ped.id?sb.from("pagos_programados").update(row).eq("id",ped.id):sb.from("pagos_programados").insert({...row,user_id:uid,orden:pagos.filter(p=>p.ambito===row.ambito).length+1});
   const {error}=await q;if(error)throw error;await loadPagos();toast("Guardado.");renderAlerts();renderPagos();show("v-pag",false)}
