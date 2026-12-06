@@ -126,6 +126,13 @@ nav.on{display:grid}nav.three{grid-template-columns:1fr 1fr 1fr}
 .cme{color:var(--acc);text-decoration:underline}.cmd{color:var(--out);text-decoration:underline}
 .icpick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}.icpick button{flex:none!important;min-height:44px!important;border:2px solid var(--line)!important;background:var(--bg);display:grid;place-items:center;padding:0}
 .icpick button.sel{border-color:var(--acc)!important;background:var(--card)}.icpick svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tot{background:var(--ink);color:var(--bg);border-radius:22px;padding:20px;margin-bottom:14px}
+body.personal .tot{background:var(--acc);color:#fff}
+.tot h3{margin:0 0 6px;font-size:15px;font-weight:600;opacity:.85}.tot .big{font-size:clamp(32px,9vw,44px);margin:4px 0 6px;white-space:nowrap}
+.tot p{margin:0 0 12px;opacity:.85;font-size:14px}
+.totq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;opacity:.9}
+.totq select{font:600 15px Inter,system-ui;border-radius:10px;border:0;padding:6px 8px;background:rgba(255,255,255,.18);color:inherit}
+.totq select option{color:#06222e}
 .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--out);color:#fff;font-size:13px;line-height:20px}
 nav button{min-height:64px;font-weight:700;font-size:17px;color:var(--mut)}nav button.sel{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:20px;z-index:9}
@@ -567,6 +574,7 @@ async function renderSum(){
  {const t=new Date(R0.y,R0.m,1).toLocaleDateString("es-AR",{month:"long",year:"numeric"});$("monTitle").textContent=t[0].toUpperCase()+t.slice(1)}
  const draw=list=>{lastMonth=withPending(list,r=>r.fecha.startsWith(R0.pre));remember(lastMonth);modo==="personal"?drawPersonal(lastMonth,R0):drawEstudio(lastMonth,R0)};
  draw(store.get("ej_m_"+R0.pre,[]));draw(await fetchMonth(R0));
+ if(await loadCot())draw(store.get("ej_m_"+R0.pre,[]));
  if(await fetchHist(R0))draw(store.get("ej_m_"+R0.pre,[]));
 }
 function estudioCalc(R,cur){
@@ -581,7 +589,8 @@ function drawEstudio(R,R0){
  const NE="Todo lo que cobraron y gastaron los dos para el estudio. Abajo, cómo cerró cada uno de los últimos 6 meses.";
  const flows=flowCard("ARS",E,histE,"Flujo del estudio","Ganancia",NE)+flowCard("USD",E,histE,"Flujo del estudio","Ganancia",NE);
  if(!E.length){$("sumBody").innerHTML='<div class="empty" style="margin-bottom:14px">No hay movimientos del estudio en este mes.</div>'+flows;return}
- let html="";
+ const gA=estudioCalc(R,"ARS"),gU=estudioCalc(R,"USD"),ta=gA.C.length?gA.tot:0,tu=gU.C.length?gU.tot:0,q0=tc();
+ let html=totalCard(ta,tu,"Ganancia del estudio este mes, todo en pesos",q0?"A cada uno le toca "+esc(money((ta+tu*q0.compra)/2,"ARS")):"");
  for(const cur of ["ARS","USD"]){
   const k=estudioCalc(R,cur),{A,B,C,t,tot,half}=k;if(!C.length)continue;
   let line=k.amount<1?"Están parejos, nadie le debe nada a nadie.":`${esc(k.payer)} le pasa a ${esc(k.receiver)} <span style="white-space:nowrap">${esc(money(k.amount,cur))}</span>`;
@@ -630,7 +639,9 @@ function flowCard(cur,now,past,title,netLbl,note){
  <div class="hist">${months.map(m=>`<div class="hm"><span>${esc(m.lbl)}</span><div class="ht"><i class="${m.net<0?"hn":"hp"}" style="width:${(Math.abs(m.net)/mx*50).toFixed(1)}%"></i></div><b class="${m.net<0?"neg":"pos"}">${m.n?esc(money(m.net,cur)):"—"}</b></div>`).join("")}</div></div>`;
 }
 function drawPersonal(R,R0){
- let html=`<div class="card"><h3>Saldo de tus cuentas hoy</h3>${cuentas.map(c=>`<div class="saldo"><span>${esc(c.nombre)}</span><b>${esc(money(saldos[c.id]||0,c.moneda))}</b><button data-fix="${esc(c.id)}">corregir</button></div>`).join("")}</div>`;
+ const sa=cuentas.filter(c=>c.moneda==="ARS").reduce((a,c)=>a+(saldos[c.id]||0),0),su=cuentas.filter(c=>c.moneda==="USD").reduce((a,c)=>a+(saldos[c.id]||0),0);
+ let html=totalCard(sa,su,"Tenés en total hoy, todo en pesos","");
+ html+=`<div class="card"><h3>Saldo de tus cuentas hoy</h3>${cuentas.map(c=>`<div class="saldo"><span>${esc(c.nombre)}</span><b>${esc(money(saldos[c.id]||0,c.moneda))}</b><button data-fix="${esc(c.id)}">corregir</button></div>`).join("")}</div>`;
  const mine=R.filter(r=>r.user_id===uid&&r.cuenta_id),NP="Toda la plata que pasó por tus cuentas este mes, incluidos los cobros y gastos del estudio. No cuenta los pases entre cuentas.";
  html+=flowCard("ARS",mine,hist,"Flujo del mes","Flujo",NP)+flowCard("USD",mine,hist,"Flujo del mes","Flujo",NP);
  const P=R.filter(r=>r.user_id===uid&&r.ambito!=="estudio");
@@ -830,6 +841,23 @@ $("cmList").onclick=async e=>{
   ask("¿Borrar la categoría \""+c.nombre+"\"? Los movimientos que ya cargaste con ella no se borran: siguen apareciendo en el resumen con ese nombre.","Sí, borrar",async()=>{
    try{const {error}=await sb.from("categorias").delete().eq("id",c.id);if(error)throw error;await loadCats();renderCatm();toast("Categoría borrada.")}catch(x){toast("No se pudo borrar.")}})}
 };
+
+/* ---------- Cotización del dólar ---------- */
+let cot=store.get("ej_cot",null),casa=store.get("ej_casa","blue");
+const CASAS=[["blue","Blue"],["oficial","Oficial"],["bolsa","MEP (bolsa)"],["contadoconliqui","CCL"]];
+async function loadCot(force){
+ if(!force&&cot&&Date.now()-cot.t<36e5)return false;
+ try{const {data,error}=await sb.functions.invoke("cotizacion");if(error||!Array.isArray(data))throw error;cot={t:Date.now(),d:data};store.set("ej_cot",cot);return true}catch(e){return false}
+}
+const tc=()=>{const q=cot&&cot.d.find(x=>x.casa===casa);return q&&q.compra?q:null};
+function totalCard(ars,usd,title,sub){
+ const q=tc(),tot=q?ars+usd*q.compra:null;
+ const f=q&&q.fecha?new Date(q.fecha).toLocaleString("es-AR",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+ return `<div class="tot"><h3>${esc(title)}</h3><div class="big">${tot===null?"—":esc(money(tot,"ARS"))}</div>
+ <p>${esc(money(ars,"ARS"))} + ${esc(money(usd,"USD"))}${q?" × "+esc(money(q.compra,"ARS")):""}${sub?"<br>"+sub:""}</p>
+ <div class="totq"><label for="casaSel">Dólar</label><select id="casaSel">${CASAS.map(([k,n])=>`<option value="${k}"${k===casa?" selected":""}>${n}</option>`).join("")}</select><span>${q?"compra · "+esc(f):"sin cotización, revisá la señal"}</span></div></div>`;
+}
+document.addEventListener("change",e=>{if(e.target.id==="casaSel"){casa=e.target.value;store.set("ej_casa",casa);renderSum()}});
 
 /* ---------- Arranque ---------- */
 window.addEventListener("online",flush);
