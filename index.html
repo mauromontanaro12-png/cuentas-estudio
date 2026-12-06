@@ -133,7 +133,7 @@ body.personal{--bg:light-dark(#ece6fb,#170d2b);--card:light-dark(#fff,#261a40);-
 .modesw button{min-height:52px;border-radius:12px;font-weight:700;font-size:18px;color:var(--mut)}
 .modesw button.sel{background:var(--acc);color:#fff}
 body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
-.chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 16px;padding-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 .chip{flex:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;font-size:14px}
 .chip b{display:block;font-size:16px;white-space:nowrap}
 .mini{width:100%;margin-top:12px;min-height:56px;border-radius:18px;background:var(--card);border:2px solid var(--line);font-weight:700;font-size:18px}
@@ -143,6 +143,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 .acc.sel{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
 .lbl{font-weight:700;margin:6px 0 8px}
 .numin{width:100%;font:600 28px "Space Grotesk",system-ui;padding:14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);text-align:right;margin-bottom:12px}
+.row .edt{color:var(--acc);font-size:14px;text-decoration:underline;min-height:32px;margin-right:10px}
 .row .mv{color:var(--acc);font-size:14px;text-decoration:underline;min-height:32px;margin-right:10px}
 .settle .reg{margin-top:12px;background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 14px;font-weight:700;min-height:44px}
 .dlg .opts{display:grid;gap:8px;margin-bottom:12px}
@@ -429,9 +430,11 @@ function openAmt(){
  draft.val=draft.preVal||"";const out=draft.type==="gasto";
  $("amtTag").textContent=(draft.ambito==="personal"?"Personal · ":"")+(out?"Gasto · ":"Cobro")+(out||draft.ambito==="personal"?draft.cat:"");
  $("amtTag").style.background=out?"var(--out)":"var(--in)";$("save").style.background=out?"var(--out)":"var(--in)";
- $("note").value="";$("note").placeholder=!out&&draft.ambito==="estudio"?"¿De qué cliente o trabajo? (opcional)":"Nota (opcional)";
- $("date").value=today();
- if(hasP()){
+ const E=draft.edit;if(E)$("amtTag").textContent="Editando · "+$("amtTag").textContent;
+ $("note").value=E&&E.nota||"";$("note").placeholder=!out&&draft.ambito==="estudio"?"¿De qué cliente o trabajo? (opcional)":"Nota (opcional)";
+ $("date").value=E?E.fecha:today();$("save").textContent=E?"GUARDAR CAMBIOS":"GUARDAR";
+ if(E&&!(E.user_id===uid&&E.cuenta_id&&hasP())){draft.cur=E.moneda;draft.pay=E.medio||"Efectivo";$("toggles").hidden=false;$("accs").hidden=true;setSeg("segCur",draft.cur);setSeg("segPay",draft.pay)}
+ else if(hasP()){
   const last=store.get("ej_lastacc_"+draft.ambito,null);draft.cuenta=cta(draft.preCuenta)?draft.preCuenta:cta(last)?last:cuentas[0].id;
   $("toggles").hidden=true;$("accs").hidden=false;accGrid($("accs"),draft.cuenta);draft.cur=cta(draft.cuenta).moneda;
  }else{draft.cur="ARS";draft.pay="Efectivo";$("toggles").hidden=false;$("accs").hidden=true;setSeg("segCur","ARS");setSeg("segPay","Efectivo")}
@@ -447,7 +450,16 @@ $("amtShow").addEventListener("input",()=>{draft.val=digits($("amtShow").value);
 $("amtShow").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("amtShow").blur();if(!$("save").disabled)$("save").click()}});
 function queue(r){pending.push(r);store.set("ej_pending",pending);paintPend();if(r.cuenta_id){saldos[r.cuenta_id]=(saldos[r.cuenta_id]||0)+(r.tipo==="cobro"?r.monto:-r.monto);if(r.cuenta_destino_id)saldos[r.cuenta_destino_id]=(saldos[r.cuenta_destino_id]||0)+(r.monto_destino||r.monto);store.set("ej_saldos",saldos)}}
 $("save").onclick=async()=>{
- const n=+draft.val||0;if(!n)return;const c=hasP()?cta(draft.cuenta):null;
+ const n=+draft.val||0;if(!n)return;
+ if(draft.edit){const E=draft.edit,useAcc=!$("accs").hidden,c=useAcc?cta(draft.cuenta):null;
+  const patch={monto:n,moneda:c?c.moneda:draft.cur,medio:c?medioDe(c):draft.pay,cuenta_id:c?c.id:E.cuenta_id,nota:$("note").value.trim()||null,fecha:$("date").value||E.fecha};
+  const pi=pending.findIndex(x=>x.id===E.id);
+  try{if(pi>=0){Object.assign(pending[pi],patch);store.set("ej_pending",pending);await flush()}
+   else{const {error}=await sb.from("movimientos").update(patch).eq("id",E.id);if(error)throw error}
+   Object.assign(E,patch);toast("Cambios guardados.");loadSaldos();show(stack.pop()||"v-home",false);refreshAll();draft={}}
+  catch(err){toast("No se pudieron guardar los cambios. Fijate si tenés señal.")}
+  return}
+ const c=hasP()?cta(draft.cuenta):null;
  const r={id:uuid(),user_id:uid,ambito:draft.ambito,tipo:draft.type,categoria:draft.cat,monto:n,moneda:c?c.moneda:draft.cur,medio:c?medioDe(c):draft.pay,cuenta_id:c?c.id:null,nota:$("note").value.trim()||null,fecha:$("date").value||today(),creado:new Date().toISOString()};
  if(c)store.set("ej_lastacc_"+draft.ambito,c.id);
  queue(r);
@@ -484,7 +496,9 @@ function rowHTML(r,withWho){
  const sub=[r.fecha.split("-").reverse().join("/"),c&&r.tipo!=="transferencia"?c.nombre:(r.tipo!=="transferencia"&&r.medio?(r.medio==="Transferencia"?"Transf.":r.medio):""),r.nota||""].filter(Boolean).map(esc).join(" · ");
  const canMove=own&&!r._pend&&hasP()&&r.cuenta_id&&r.tipo!=="transferencia"&&r.ambito!=="liquidacion";
  const mv=canMove?`<button class="mv" data-mv="${esc(r.id)}">pasar a ${r.ambito==="estudio"?"Personal":"Estudio"}</button>`:"";
- return `<div class="row"><div><b>${withWho?esc(nombre(r.user_id))+" · ":""}${esc(title)}</b><br><small>${sub}</small>${r._pend?'<br><span class="up">Sin subir todavía</span>':""}</div><div class="amt ${cls}">${sign}${esc(amt)}<br>${mv}<button class="del" data-id="${esc(r.id)}">borrar</button></div></div>`}
+ const canEdit=r.tipo!=="transferencia"&&r.ambito!=="liquidacion"&&(own||r.ambito==="estudio");
+ const ed=canEdit?`<button class="edt" data-edit="${esc(r.id)}">editar</button>`:"";
+ return `<div class="row"><div><b>${withWho?esc(nombre(r.user_id))+" · ":""}${esc(title)}</b><br><small>${sub}</small>${r._pend?'<br><span class="up">Sin subir todavía</span>':""}</div><div class="amt ${cls}">${sign}${esc(amt)}<br>${ed}${mv}<button class="del" data-id="${esc(r.id)}">borrar</button></div></div>`}
 let known={};const remember=list=>list.forEach(r=>known[r.id]=r);
 async function renderRecent(){
  const f=r=>r.user_id===uid&&(modo==="personal"?r.ambito!=="estudio":r.ambito==="estudio");
@@ -493,7 +507,9 @@ async function renderRecent(){
  draw(store.get("ej_recent",[]));draw(await fetchRecent());
 }
 document.addEventListener("click",e=>{
- const d=e.target.closest(".del"),m=e.target.closest(".mv");
+ const d=e.target.closest(".del"),m=e.target.closest(".mv"),ed=e.target.closest("[data-edit]");
+ if(ed){const r=known[ed.dataset.edit]||pending.find(p=>p.id===ed.dataset.edit);if(!r)return;
+  draft={edit:r,type:r.tipo,ambito:r.ambito,cat:r.categoria,preVal:String(Math.round(+r.monto)),preCuenta:r.cuenta_id};openAmt();return}
  if(d){const id=d.dataset.id,r=known[id]||pending.find(p=>p.id===id);if(!r)return;
   ask("¿Borrar "+(r.tipo==="transferencia"?"este pase entre cuentas":r.tipo==="gasto"?"el gasto de "+r.categoria:"el cobro")+" de "+money(r.monto,r.moneda)+"?","Sí, borrar",async()=>{
    if(pending.some(p=>p.id===id)){pending=pending.filter(p=>p.id!==id);store.set("ej_pending",pending);paintPend();loadSaldos();refreshAll();return}
