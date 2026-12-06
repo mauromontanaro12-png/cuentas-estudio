@@ -194,7 +194,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <button class="mega m-in" id="goIn"><span id="inSub">Me pagó un cliente</span><b>COBRÉ</b></button>
 </div>
 <button class="mini" id="goTr" hidden>Pasé plata entre mis cuentas</button>
-<div class="recent"><h2>Lo último que cargaste</h2><div id="recent"></div></div>
+<div class="recent"><h2 id="recentH">Lo último que cargaste</h2><div id="recent"></div></div>
 </section>
 
 <section class="view step" id="v-cat">
@@ -244,7 +244,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 <section class="view" id="v-pag">
 <h2 style="font-size:30px;margin-bottom:4px">Próximos pagos</h2>
 <p style="color:var(--mut);margin:0 0 12px">Del más cercano al más lejano.</p>
-<p class="pnote" id="pushHint" hidden>Los avisos al celular están apagados. Activalos en "Editar pagos".</p>
+<div class="card" id="pushHint" hidden><b>Los avisos al celular están apagados.</b><p style="margin:4px 0 10px;color:var(--mut)">Activalos para que te llegue una notificación el día antes de cada pago.</p><div class="tools"><button id="pushOn2">Activar avisos</button></div></div>
 <div id="pagList"></div>
 <button class="mini" id="pagCfg" style="margin-top:14px">Editar pagos</button>
 </section>
@@ -397,9 +397,11 @@ async function fetchMonth(r){
  return store.get("ej_m_"+r.pre,[]);
 }
 async function fetchRecent(){
- try{const {data,error}=await sb.from("movimientos").select("*").eq("user_id",uid).order("creado",{ascending:false}).limit(40);
-  if(!error){store.set("ej_recent",data);return data}}catch(e){}
- return store.get("ej_recent",[]);
+ const k=modo==="estudio"?"ej_recentE":"ej_recent";
+ try{let q=sb.from("movimientos").select("*");q=modo==="estudio"?q.eq("ambito","estudio"):q.eq("user_id",uid).neq("ambito","estudio");
+  const {data,error}=await q.order("creado",{ascending:false}).limit(20);
+  if(!error){store.set(k,data);return data}}catch(e){}
+ return store.get(k,[]);
 }
 async function loadCuentas(){try{const {data,error}=await sb.from("cuentas").select("*").order("orden");if(!error&&data){cuentas=data;store.set("ej_cuentas",cuentas)}}catch(e){}}
 async function loadSaldos(){if(!hasP())return;try{const {data,error}=await sb.rpc("mis_saldos");if(!error&&data){saldos={};data.forEach(s=>saldos[s.cuenta_id]=+s.saldo);store.set("ej_saldos",saldos);paintChips()}}catch(e){}}
@@ -436,7 +438,7 @@ async function start(session){
   if(ok){$("lErr").textContent="Este usuario todavía no está habilitado en el estudio.";await sb.auth.signOut()}
   else $("lErr").textContent="No hay conexión. Probá de nuevo cuando tengas señal.";
   show("v-login",false);return}
- await loadCuentas();await loadCats();setModo(modo);$("nPag").hidden=!hasP();$("nav").classList.toggle("three",hasP());
+ await loadCuentas();await loadCats();setModo(modo);$("nPag").hidden=false;$("nav").classList.add("three");$("pagCfg").hidden=!hasP();
  $("who").textContent=me;home();flush();loadSaldos();loadPagos().then(renderAlerts);
 }
 $("logout").onclick=()=>ask("¿Cerrar sesión en este teléfono? Después hay que volver a poner email y contraseña.","Sí, cerrar",async()=>{await sb.auth.signOut();uid=null;$("who").textContent="";show("v-login",false)});
@@ -530,10 +532,11 @@ function rowHTML(r,withWho){
  return `<div class="row"><div><b>${withWho?esc(nombre(r.user_id))+" · ":""}${esc(title)}</b><br><small>${sub}</small>${r._pend?'<br><span class="up">Sin subir todavía</span>':""}</div><div class="amt ${cls}">${sign}${esc(amt)}<br>${ed}${mv}<button class="del" data-id="${esc(r.id)}">borrar</button></div></div>`}
 let known={};const remember=list=>list.forEach(r=>known[r.id]=r);
 async function renderRecent(){
- const f=r=>r.user_id===uid&&(modo==="personal"?r.ambito!=="estudio":r.ambito==="estudio");
+ const est=modo==="estudio",f=r=>est?r.ambito==="estudio":r.user_id===uid&&r.ambito!=="estudio";
+ $("recentH").textContent=est?"Lo último del estudio":"Lo último que cargaste";
  const draw=list=>{remember(list);const m=withPending(list,f).filter(f).sort((a,b)=>b.creado.localeCompare(a.creado)).slice(0,6);remember(m);
-  $("recent").innerHTML=m.length?m.map(r=>rowHTML(r,false)).join(""):'<div class="empty">Todavía no cargaste nada'+(modo==="personal"?" en Personal":"")+'. Tocá GASTÉ o COBRÉ.</div>'};
- draw(store.get("ej_recent",[]));draw(await fetchRecent());
+  $("recent").innerHTML=m.length?m.map(r=>rowHTML(r,est)).join(""):'<div class="empty">Todavía no hay nada cargado'+(est?" en el estudio":" en Personal")+'. Tocá GASTÉ o COBRÉ.</div>'};
+ draw(store.get(est?"ej_recentE":"ej_recent",[]));draw(await fetchRecent());
 }
 document.addEventListener("click",e=>{
  const d=e.target.closest(".del"),m=e.target.closest(".mv"),ed=e.target.closest("[data-edit]");
@@ -668,7 +671,7 @@ $("csv").onclick=()=>{
 
 /* ---------- Pagos programados ---------- */
 let pagos=store.get("ej_pagos",[]);
-async function loadPagos(){if(!hasP())return;try{const {data,error}=await sb.from("pagos_programados").select("*").order("ambito").order("orden");if(!error&&data){pagos=data;store.set("ej_pagos",pagos)}}catch(e){}}
+async function loadPagos(){try{const {data,error}=await sb.from("pagos_programados").select("*").order("ambito").order("orden");if(!error&&data){pagos=data;store.set("ej_pagos",pagos)}}catch(e){}}
 const dm=d=>d.getDate()+"/"+(d.getMonth()+1);
 function venc(p){
  if(!p.dia_desde&&!p.dia_hasta)return {k:"nodate",txt:"Falta la fecha"};
@@ -685,10 +688,9 @@ function cuando(p){if(!p.dia_desde&&!p.dia_hasta)return "Sin fecha cargada";cons
  return (a===b?"El "+a:"Del "+a+" al "+b)+(p.cada_meses===1?" de cada mes":", cada "+p.cada_meses+" meses")}
 function comoPaga(p){const c=cta(p.cuenta_id);return p.modo==="debito"?"Débito automático"+(p.debita_en==="tarjeta"?" en la tarjeta":c?" de "+c.nombre:""):"Pago manual"+(c?" · "+c.nombre:"")}
 function pagoRow(p,withAmb,cfg){const v=venc(p),deb=p.modo==="debito";
- return `<div class="pago ${v.k}"><div><b>${esc(p.nombre)}</b>${withAmb?` <span class="amb">${p.ambito==="estudio"?"Estudio":"Personal"}</span>`:""}<br><small>${esc(cuando(p))} · ${esc(comoPaga(p))}${p.monto?" · la última vez: "+esc(money(p.monto,(cta(p.cuenta_id)||{}).moneda||"ARS")):""}</small><br>${cfg?"":`<span class="est">${esc(v.txt)}</span>`}</div>
+ return `<div class="pago ${v.k}"><div><b>${esc(p.nombre)}</b>${withAmb?` <span class="amb">${p.ambito==="estudio"?"Estudio":"Personal"}</span>`:""}<br><small>${esc(cuando(p))} · ${esc(comoPaga(p))}${p.monto?" · la última vez: "+esc(money(p.monto,(cta(p.cuenta_id)||{}).moneda||"ARS")):""}</small><br>${cfg?"":`<span class="est">${esc(v.txt)}</span>`}${p.pagado_por&&p.pagado_el?`<br><small>Último pago: ${esc(nombre(p.pagado_por))}, el ${esc(p.pagado_el.split("-").reverse().slice(0,2).join("/"))}</small>`:""}</div>
  <div class="pb">${cfg?`<button class="ed" data-ped="${esc(p.id)}">${v.k==="nodate"?"Poner fecha":"Editar"}</button>`:`<button class="pay" data-pay="${esc(p.id)}">${deb?"Ya se debitó":"Ya lo pagué"}</button>`}</div></div>`}
 function renderAlerts(){
- if(!hasP())return;
  const n=pagos.filter(p=>["vencido","ahora"].includes(venc(p).k)).length;
  $("nPag").innerHTML="Pagos"+(n?` <span class="badge">${n}</span>`:"");
 }
@@ -706,7 +708,7 @@ function rePag(){renderAlerts();if($("v-pag").classList.contains("on"))renderPag
 const addMonths=(iso,n)=>{const [y,m]=iso.split("-").map(Number);const d=new Date(y,m-1+n,1);return ymd(d)};
 async function advance(p,msg){
  const nuevo=addMonths(p.proximo,p.cada_meses);
- try{const {error}=await sb.from("pagos_programados").update({proximo:nuevo}).eq("id",p.id);if(error)throw error;p.proximo=nuevo;store.set("ej_pagos",pagos);
+ try{const {error}=await sb.from("pagos_programados").update({proximo:nuevo,pagado_por:uid,pagado_el:today()}).eq("id",p.id);if(error)throw error;p.proximo=nuevo;p.pagado_por=uid;p.pagado_el=today();store.set("ej_pagos",pagos);
   toast(msg||(p.nombre+": listo. Próximo aviso en "+new Date(...nuevo.split("-").map((x,i)=>i===1?x-1:+x)).toLocaleDateString("es-AR",{month:"long"})+"."))}
  catch(e){toast("No se pudo marcar como pagado. Fijate si tenés señal.")}
  rePag();
@@ -743,6 +745,7 @@ $("pushOn").onclick=async()=>{
   toast("Avisos activados.");pushState();
  }catch(e){toast("No se pudieron activar. Probá de nuevo con señal.")}
 };
+$("pushOn2").onclick=()=>$("pushOn").click();
 $("pushTest").onclick=async()=>{
  try{const {data,error}=await sb.functions.invoke("avisos-pagos",{body:{test:true}});if(error)throw error;
   toast(data&&data.enviados?"Listo, te tiene que llegar en unos segundos.":"No encontré tu celular. Tocá de nuevo Activar avisos.");if(!(data&&data.enviados)){$("pushOn").hidden=false}}

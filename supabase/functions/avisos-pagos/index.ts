@@ -9,7 +9,7 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const D = 864e5;
 
 type Pago = {
-  id: string; user_id: string; nombre: string; modo: string; debita_en: string;
+  id: string; user_id: string; ambito: string; nombre: string; modo: string; debita_en: string;
   dia_desde: number | null; dia_hasta: number | null; proximo: string;
   avisado_para: string | null; avisado_fin_para: string | null;
 };
@@ -77,21 +77,25 @@ Deno.serve(async (req) => {
 
   const hoy = hoyAR();
   const { data: pagos } = await sb.from("pagos_programados").select("*");
+  const { data: socios } = await sb.from("socios").select("user_id");
+  const todos = (socios ?? []).map((s: { user_id: string }) => s.user_id);
   const porUser: Record<string, { manana: string[]; hoy: string[] }> = {};
-  const updates: { user_id: string; id: string; campo: string; valor: string }[] = [];
+  const updates: { users: string[]; id: string; campo: string; valor: string }[] = [];
 
   for (const p of (pagos ?? []) as Pago[]) {
     const v = ventana(p);
     if (!v) continue;
     const deb = p.modo === "debito";
-    const nombre = p.nombre + (deb ? " (débito automático)" : "") + (v.d1 !== v.d2 ? ` — hasta el ${v.d2}` : "");
-    const u = (porUser[p.user_id] ??= { manana: [], hoy: [] });
+    const est = p.ambito === "estudio";
+    const users = est ? todos : [p.user_id]; // los pagos del estudio les llegan a los dos socios
+    const nombre = p.nombre + (est ? " (estudio)" : "") + (deb ? " (débito automático)" : "") + (v.d1 !== v.d2 ? ` — hasta el ${v.d2}` : "");
+    const add = (k: "manana" | "hoy", txt: string) => users.forEach((id) => (porUser[id] ??= { manana: [], hoy: [] })[k].push(txt));
     if (hoy >= v.ini - D && hoy <= v.fin && p.avisado_para !== p.proximo) {
-      (hoy < v.ini ? u.manana : u.hoy).push(nombre);
-      updates.push({ user_id: p.user_id, id: p.id, campo: "avisado_para", valor: p.proximo });
+      add(hoy < v.ini ? "manana" : "hoy", nombre);
+      updates.push({ users, id: p.id, campo: "avisado_para", valor: p.proximo });
     } else if (!deb && hoy === v.fin && v.fin > v.ini && p.avisado_fin_para !== p.proximo) {
-      u.hoy.push(p.nombre + " — vence hoy");
-      updates.push({ user_id: p.user_id, id: p.id, campo: "avisado_fin_para", valor: p.proximo });
+      add("hoy", p.nombre + (est ? " (estudio)" : "") + " — vence hoy");
+      updates.push({ users, id: p.id, campo: "avisado_fin_para", valor: p.proximo });
     }
   }
 
@@ -107,7 +111,7 @@ Deno.serve(async (req) => {
     enviados += k;
     if (k > 0) llegaron.add(user_id); // si no llegó a ningún celular, se vuelve a intentar mañana
   }
-  for (const x of updates) if (llegaron.has(x.user_id)) await sb.from("pagos_programados").update({ [x.campo]: x.valor }).eq("id", x.id);
+  for (const x of updates) if (x.users.some((u) => llegaron.has(u))) await sb.from("pagos_programados").update({ [x.campo]: x.valor }).eq("id", x.id);
 
-  return json({ ok: true, enviados, marcados: updates.filter((x) => llegaron.has(x.user_id)).length });
+  return json({ ok: true, enviados, marcados: updates.filter((x) => x.users.some((u) => llegaron.has(u))).length });
 });
