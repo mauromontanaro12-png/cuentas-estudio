@@ -128,6 +128,7 @@ nav.on{display:grid}nav.three{grid-template-columns:1fr 1fr 1fr}
 .icpick button.sel{border-color:var(--acc)!important;background:var(--card)}.icpick svg{width:24px;height:24px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tot{background:var(--ink);color:var(--bg);border-radius:22px;padding:20px;margin-bottom:14px}
 body.personal .tot{background:var(--acc);color:#fff}
+.hometot{width:100%;margin:6px 0 0;padding:16px}.hometot .big{font-size:clamp(28px,8vw,36px)}
 .tot h3{margin:0 0 6px;font-size:15px;font-weight:600;opacity:.85}.tot .big{font-size:clamp(32px,9vw,44px);margin:4px 0 6px;white-space:nowrap}
 .tot p{margin:0 0 12px;opacity:.85;font-size:14px}
 .totq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;opacity:.9}
@@ -414,7 +415,8 @@ async function loadCuentas(){try{const {data,error}=await sb.from("cuentas").sel
 async function loadSaldos(){if(!hasP())return;try{const {data,error}=await sb.rpc("mis_saldos");if(!error&&data){saldos={};data.forEach(s=>saldos[s.cuenta_id]=+s.saldo);store.set("ej_saldos",saldos);paintChips()}}catch(e){}}
 const withPending=(list,filter)=>{const ids=new Set(list.map(r=>r.id));return pending.filter(r=>!ids.has(r.id)&&filter(r)).map(r=>({...r,_pend:true})).concat(list)};
 function refreshAll(){if($("v-home").classList.contains("on"))renderRecent();if($("v-sum").classList.contains("on"))renderSum()}
-function paintChips(){$("chips").innerHTML=cuentas.map(c=>`<button class="chip" data-fix="${esc(c.id)}">${esc(c.nombre)}<b>${esc(money(saldos[c.id]||0,c.moneda))}</b></button>`).join("")+(cuentas.length?'<p class="chiphint">Tocá una cuenta para corregir cuánta plata tiene.</p>':"")}
+function paintChips(){$("chips").innerHTML=cuentas.map(c=>`<button class="chip" data-fix="${esc(c.id)}">${esc(c.nombre)}<b>${esc(money(saldos[c.id]||0,c.moneda))}</b></button>`).join("")+(cuentas.length?'<p class="chiphint">Tocá una cuenta para corregir cuánta plata tiene.</p>'+homeTotal():"")}
+function homeTotal(){const sa=cuentas.filter(c=>c.moneda==="ARS").reduce((a,c)=>a+(saldos[c.id]||0),0),su=cuentas.filter(c=>c.moneda==="USD").reduce((a,c)=>a+(saldos[c.id]||0),0);return '<div class="tot hometot">'+totalCard(sa,su,"Tenés en total hoy, todo en pesos","").replace(/^<div class="tot">/,"")}
 function fixSaldo(id){const c=cta(id);if(!c)return;
  ask("¿Cuánto tenés hoy en "+c.nombre+"? Ahora figura "+money(saldos[c.id]||0,c.moneda)+".","Guardar",async()=>{
   const raw=$("fixIn").value;if(!digits(raw)&&!/0/.test(raw)){toast("No escribiste ningún monto.");return}
@@ -451,7 +453,7 @@ async function start(session){
 $("logout").onclick=()=>ask("¿Cerrar sesión en este teléfono? Después hay que volver a poner email y contraseña.","Sí, cerrar",async()=>{await sb.auth.signOut();uid=null;$("who").textContent="";show("v-login",false)});
 
 /* ---------- Cargar ---------- */
-function home(){stack=[];draft={};$("hello").textContent=modo==="personal"?"Tus cuentas, "+me+".":"Hola, "+me+". ¿Qué querés anotar?";paintChips();renderAlerts();show("v-home",false);renderRecent()}
+function home(){stack=[];draft={};$("hello").textContent=modo==="personal"?"Tus cuentas, "+me+".":"Hola, "+me+". ¿Qué querés anotar?";paintChips();renderAlerts();show("v-home",false);renderRecent();loadCot().then(ok=>{if(ok)paintChips()})}
 function openCats(list,title,color,amb,tipo){
  $("catTitle").textContent=title;
  $("catEdit").hidden=!(hasP()&&amb);$("catEdit").onclick=()=>openCatm(amb,tipo);
@@ -855,9 +857,9 @@ function totalCard(ars,usd,title,sub){
  const f=q&&q.fecha?new Date(q.fecha).toLocaleString("es-AR",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}):"";
  return `<div class="tot"><h3>${esc(title)}</h3><div class="big">${tot===null?"—":esc(money(tot,"ARS"))}</div>
  <p>${esc(money(ars,"ARS"))} + ${esc(money(usd,"USD"))}${q?" × "+esc(money(q.compra,"ARS")):""}${sub?"<br>"+sub:""}</p>
- <div class="totq"><label for="casaSel">Dólar</label><select id="casaSel">${CASAS.map(([k,n])=>`<option value="${k}"${k===casa?" selected":""}>${n}</option>`).join("")}</select><span>${q?"compra · "+esc(f):"sin cotización, revisá la señal"}</span></div></div>`;
+ <div class="totq"><label>Dólar <select class="casaSel">${CASAS.map(([k,n])=>`<option value="${k}"${k===casa?" selected":""}>${n}</option>`).join("")}</select></label><span>${q?"compra · "+esc(f):"sin cotización, revisá la señal"}</span></div></div>`;
 }
-document.addEventListener("change",e=>{if(e.target.id==="casaSel"){casa=e.target.value;store.set("ej_casa",casa);renderSum()}});
+document.addEventListener("change",e=>{if(e.target.classList.contains("casaSel")){casa=e.target.value;store.set("ej_casa",casa);paintChips();if($("v-sum").classList.contains("on"))renderSum()}});
 
 /* ---------- Arranque ---------- */
 window.addEventListener("online",flush);
