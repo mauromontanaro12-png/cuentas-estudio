@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Estudio">
@@ -18,6 +18,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0d3343);--ink:light-dark(#06222e,#e8f6fb);--mut:light-dark(#4a6773,#9cc0cc);--line:light-dark(#b9dbe6,#1d4a5b);--out:light-dark(#d7263d,#ff5a6e);--in:light-dark(#1a8a4a,#3fd98a);--acc:#ff2e7e}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
+html,body,button,input,select,a{touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
 h1,h2,.big{font-family:"Space Grotesk",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
 button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
@@ -166,7 +167,7 @@ body:not(.personal) .modesw button.sel{background:var(--ink);color:var(--bg)}
 .dlg .opts button{text-align:left;padding:10px 14px}
 .dlg input{width:100%;font:600 24px "Space Grotesk",system-ui;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);text-align:right;margin-bottom:12px}
 .saldo{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.saldo:last-child{border-bottom:0}
+.saldo:last-child{border-bottom:0}.saldo4{grid-template-columns:1fr auto auto auto}
 .flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.flow small{display:block;color:var(--mut);font-size:13px}.flow b{font-size:17px;white-space:nowrap}
 .fnote{color:var(--mut);font-size:13px;margin:8px 0 12px}
 .hm{display:grid;grid-template-columns:2.6em 1fr 7.5em;gap:8px;align-items:center;font-size:14px;margin:5px 0}.hm b{text-align:right;white-space:nowrap;font-weight:600}
@@ -417,6 +418,17 @@ const withPending=(list,filter)=>{const ids=new Set(list.map(r=>r.id));return pe
 function refreshAll(){if($("v-home").classList.contains("on"))renderRecent();if($("v-sum").classList.contains("on"))renderSum()}
 function paintChips(){$("chips").innerHTML=cuentas.map(c=>`<button class="chip" data-fix="${esc(c.id)}">${esc(c.nombre)}<b>${esc(money(saldos[c.id]||0,c.moneda))}</b></button>`).join("")+(cuentas.length?'<p class="chiphint">Tocá una cuenta para corregir cuánta plata tiene.</p>'+homeTotal():"")}
 function homeTotal(){const sa=cuentas.filter(c=>c.moneda==="ARS").reduce((a,c)=>a+(saldos[c.id]||0),0),su=cuentas.filter(c=>c.moneda==="USD").reduce((a,c)=>a+(saldos[c.id]||0),0);return '<div class="tot hometot">'+totalCard(sa,su,"Tenés en total hoy, todo en pesos","").replace(/^<div class="tot">/,"")}
+function renameCuenta(id){const c=cta(id);if(!c)return;
+ ask("Nuevo nombre para "+c.nombre,"Guardar",async()=>{const n=$("accName").value.trim();if(!n){toast("Poné un nombre.");return}
+  try{const {error}=await sb.from("cuentas").update({nombre:n}).eq("id",c.id);if(error)throw error;c.nombre=n;store.set("ej_cuentas",cuentas);paintChips();renderSum();toast("Listo.")}catch(e){toast("No se pudo guardar. Fijate si tenés señal.")}
+ },`<input id="accName" autocomplete="off" style="text-align:left;font-size:18px">`);$("accName").value=c.nombre;$("dlgNo").textContent="Cancelar";$("dlgYes").style.background="var(--acc)";$("dlgExtra").onclick=null}
+function addCuenta(){let mon="ARS";
+ ask("Nueva cuenta","Agregar",async()=>{const n=$("accName").value.trim();if(!n){toast("Poné un nombre.");return}
+  try{const {error}=await sb.from("cuentas").insert({user_id:uid,nombre:n,moneda:mon,orden:cuentas.length+1});if(error)throw error;await loadCuentas();setModo(modo);await loadSaldos();paintChips();renderSum();toast("Cuenta agregada. Tocala para poner cuánta plata tiene.")}catch(e){toast("No se pudo agregar. Fijate si tenés señal.")}
+ },`<input id="accName" autocomplete="off" placeholder="Ej: Banco Provincia" style="text-align:left;font-size:18px"><div class="seg" id="accMon" style="margin-bottom:12px"><button data-v="ARS" class="sel">Pesos</button><button data-v="USD">Dólares</button></div>`);
+ $("dlgNo").textContent="Cancelar";$("dlgYes").style.background="var(--acc)";
+ $("dlgExtra").onclick=e=>{const b=e.target.closest("#accMon button");if(!b)return;mon=b.dataset.v;$("accMon").querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x===b))};
+ setTimeout(()=>$("accName")&&$("accName").focus(),50)}
 function fixSaldo(id){const c=cta(id);if(!c)return;
  ask("¿Cuánto tenés hoy en "+c.nombre+"? Ahora figura "+money(saldos[c.id]||0,c.moneda)+".","Guardar",async()=>{
   const raw=$("fixIn").value;if(!digits(raw)&&!/0/.test(raw)){toast("No escribiste ningún monto.");return}
@@ -643,7 +655,7 @@ function flowCard(cur,now,past,title,netLbl,note){
 function drawPersonal(R,R0){
  const sa=cuentas.filter(c=>c.moneda==="ARS").reduce((a,c)=>a+(saldos[c.id]||0),0),su=cuentas.filter(c=>c.moneda==="USD").reduce((a,c)=>a+(saldos[c.id]||0),0);
  let html=totalCard(sa,su,"Tenés en total hoy, todo en pesos","");
- html+=`<div class="card"><h3>Saldo de tus cuentas hoy</h3>${cuentas.map(c=>`<div class="saldo"><span>${esc(c.nombre)}</span><b>${esc(money(saldos[c.id]||0,c.moneda))}</b><button data-fix="${esc(c.id)}">corregir</button></div>`).join("")}</div>`;
+ html+=`<div class="card"><h3>Saldo de tus cuentas hoy</h3>${cuentas.map(c=>`<div class="saldo saldo4"><span>${esc(c.nombre)}</span><b>${esc(money(saldos[c.id]||0,c.moneda))}</b><button data-fix="${esc(c.id)}">corregir</button><button data-ren="${esc(c.id)}">renombrar</button></div>`).join("")}<button class="mini" data-addacc style="margin-top:10px">+ Agregar una cuenta</button></div>`;
  const mine=R.filter(r=>r.user_id===uid&&r.cuenta_id),NP="Toda la plata que pasó por tus cuentas este mes, incluidos los cobros y gastos del estudio. No cuenta los pases entre cuentas.";
  html+=flowCard("ARS",mine,hist,"Flujo del mes","Flujo",NP)+flowCard("USD",mine,hist,"Flujo del mes","Flujo",NP);
  const P=R.filter(r=>r.user_id===uid&&r.ambito!=="estudio");
@@ -660,7 +672,8 @@ function drawPersonal(R,R0){
  $("sumBody").innerHTML=html;
 }
 $("sumBody").addEventListener("click",e=>{
- const l=e.target.closest("[data-liq]"),fx=e.target.closest("[data-fix]");
+ const l=e.target.closest("[data-liq]"),fx=e.target.closest("[data-fix]"),rn=e.target.closest("[data-ren]"),aa=e.target.closest("[data-addacc]");
+ if(rn)renameCuenta(rn.dataset.ren);if(aa)addCuenta();
  if(l){const cur=l.dataset.liq,rest=+l.dataset.rest,dir=l.dataset.dir,opts=cuentas.filter(c=>c.moneda===cur);
   ask((dir==="cobro"?"¿En qué cuenta te entraron los ":"¿De qué cuenta salieron los ")+money(rest,cur)+"?","",null,`<div class="opts">${opts.map(c=>`<button data-pick="${esc(c.id)}">${esc(c.nombre)}</button>`).join("")}</div>`);
   $("dlgExtra").onclick=ev=>{const b=ev.target.closest("[data-pick]");if(!b)return;closeDlg();
