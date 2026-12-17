@@ -741,9 +741,8 @@ async function advance(p,msg){
 }
 function payPago(id){
  const p=pagos.find(x=>x.id===id);if(!p)return;
- if(p.modo==="debito"&&p.debita_en==="tarjeta")return ask("¿Ya se debitó "+p.nombre+" de la tarjeta? No se anota aparte: queda incluido cuando pagás el resumen.","Sí, listo",()=>advance(p));
- draft={type:"gasto",ambito:p.ambito,cat:p.categoria,pago:p.id,preVal:p.monto?String(Math.round(+p.monto)):"",preCuenta:p.cuenta_id};
- openAmt();
+ const deb=p.modo==="debito";
+ ask("¿Marcar \""+p.nombre+"\" como "+(deb?"debitado":"pagado")+"? Esto solo apaga el aviso hasta el próximo vencimiento: no anota ningún gasto. Si todavía no lo cargaste, cargalo vos desde Cargar.","Sí, marcar",()=>advance(p,p.nombre+" marcado como "+(deb?"debitado":"pagado")+"."));
 }
 document.addEventListener("click",e=>{const a=e.target.closest("[data-pay]"),b=e.target.closest("[data-ped]");if(a)payPago(a.dataset.pay);if(b)editPago(b.dataset.ped)});
 function openPag(){stack=[];renderPagos();show("v-pag",false);pushState();loadPagos().then(()=>{renderPagos();renderAlerts()})}
