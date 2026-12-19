@@ -7,8 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Claudio">
 <meta name="theme-color" content="#132440">
-<link rel="apple-touch-icon" href="../icon-180.png?v=2">
-<link rel="icon" href="../icon-192.png?v=2">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png?v=1">
+<link rel="icon" href="icon-192.png?v=1">
 <title>Claudio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -91,6 +93,11 @@ label.f input,label.f select,label.f textarea{display:block;width:100%;margin-to
  .acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
  details summary{cursor:pointer;color:var(--mut);font-weight:600;font-size:15px;margin-top:8px}
  </style>
+ <div class="card" id="avisos">
+  <h2 style="font-size:20px;margin-bottom:6px">Avisos en el celular</h2>
+  <p class="mut" id="avTxt" style="margin:0 0 8px"></p>
+  <div class="acc" style="margin-top:0"><button class="btn2" id="avOn" hidden>Activar avisos</button><button class="btn2" id="avTest" hidden>Mandarme un aviso de prueba</button></div>
+ </div>
  <div class="jh" style="margin:22px 0 10px"><h2 style="font-size:22px">Trabajos</h2><button class="btn2" id="bRef">Actualizar</button></div>
  <div id="lista"><p class="mut">Cargando…</p></div>
  <p class="mut" style="margin-top:24px">La app nunca finaliza ni timbra: deja el trámite transitorio en ARBA y la obra en el SIAPA para que los revises vos.</p>
@@ -266,6 +273,37 @@ $("lista").addEventListener("click",async e=>{
   if(error){err.textContent=error.message;b.disabled=false;b.textContent="Confirmar y cargar en ARBA";return}
   cargar();
  }
+});
+
+// ---- Avisos (push) ----
+const VAPID="BLLzwNVovm8QaQN9RwlGI-9S8kTUoPgdExlgusP_0GP0ePePP62CTuLDN5ZMeuIHexhjT3i292b3eH9BdIrM7gc";
+const b64u=s=>{const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from([...b].map(c=>c.charCodeAt(0)))};
+let reg=null;
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js",{scope:"./"}).then(r=>{reg=r;avisos()}).catch(()=>avisos());
+ navigator.serviceWorker.addEventListener("message",e=>{if(e.data==="actualizar"&&uid)cargar()})}
+async function avisos(){
+ const t=$("avTxt");$("avOn").hidden=true;$("avTest").hidden=true;
+ if(!(reg&&"PushManager" in window&&"Notification" in window)){t.textContent="Para activarlos en el iPhone, abrí Claudio desde su ícono en la pantalla de inicio (no desde Safari).";return}
+ if(Notification.permission==="denied"){t.textContent="Bloqueaste las notificaciones. Activalas en Ajustes del iPhone → Notificaciones → Claudio.";return}
+ const sub=await reg.pushManager.getSubscription().catch(()=>null);
+ if(sub&&Notification.permission==="granted"){t.textContent="Activados en este dispositivo: te aviso cuando un trabajo necesite tu revisión, quede listo o dé error.";$("avTest").hidden=false}
+ else{t.textContent="Todavía no están activados en este dispositivo.";$("avOn").hidden=false}
+}
+$("avOn").addEventListener("click",async()=>{
+ try{const perm=await Notification.requestPermission();if(perm!=="granted"){avisos();return}
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+  const j=sub.toJSON();
+  const {error}=await sb.from("claudio_push_subs").upsert({user_id:uid,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:"endpoint"});
+  if(error)throw error; avisos();
+ }catch(e){$("avTxt").textContent="No se pudo activar: "+(e.message||e)}
+});
+$("avTest").addEventListener("click",async()=>{
+ $("avTest").disabled=true;
+ const {data}=await sb.functions.invoke("avisos-claudio",{body:{test:true}});
+ $("avTxt").textContent=data&&data.enviados?"Listo, te tiene que llegar en unos segundos.":"No encontré este dispositivo. Tocá Activar avisos de nuevo.";
+ if(!(data&&data.enviados))$("avOn").hidden=false;
+ $("avTest").disabled=false;
 });
 
 sb.auth.onAuthStateChange((_e,s)=>{if(!s&&uid){uid=null;inicio()}});
